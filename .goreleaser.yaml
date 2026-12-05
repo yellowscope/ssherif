@@ -77,3 +77,6 @@ release:
   replace_existing_artifacts: true
   mode: replace
   name_template: "{{ .ProjectName }} {{ .Tag }}"
+  extra_files:
+    - glob: scripts/install.sh
+    - glob: scripts/install.ps1
