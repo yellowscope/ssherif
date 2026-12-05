@@ -182,6 +182,9 @@ Use `feat(help):` or `fix(help):` for user-visible in-app help and legend change
 Local builds derive their version from `git describe`; use `make build` or
 `make run` if you want the version shown in-app.
 
+The release workflow can also be triggered manually on `main` to retry a failed
+release.
+
 ## Demo and screenshots
 
 `examples/demo/config.json` is a fictional config for exercising the UI without

@@ -7,7 +7,7 @@ clone:
       depth: 0
 
 when:
-  - event: push
+  - event: [push, manual]
     branch: main
 
 depends_on:
