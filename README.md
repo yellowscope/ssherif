@@ -4,6 +4,8 @@ A keyboard-driven SSH bookmark manager built with Go and Bubble Tea. Browse
 nested groups, search across every server, filter by tags, check reachability,
 manage bookmarks in-app, and land directly in a real interactive SSH session.
 
+![SSHerif showing nested groups and live server status](docs/screenshots/production.png)
+
 ## Build and run
 
 Requirements:
@@ -27,8 +29,7 @@ The config is created automatically on first run:
 - macOS: `~/Library/Application Support/ssherif/config.json`
 - Windows: `%AppData%\ssherif\config.json`
 
-Override it with `--config <path>` or `SSHERIF_CONFIG`. A config from the old
-`ys-ssh` location is migrated automatically. An example lives in
+Override it with `--config <path>` or `SSHERIF_CONFIG`. An example lives in
 [`examples/config.json`](examples/config.json).
 
 ## Keys
@@ -166,6 +167,35 @@ make cross
 ```
 
 `make cross` builds Linux amd64, macOS arm64/amd64, and Windows amd64 binaries.
+
+## Demo and screenshots
+
+`examples/demo/config.json` is a fictional config for exercising the UI without
+real hosts. Servers on ports 2201-2205 show as green; ports 2291-2295 show as
+red because nothing listens there.
+
+Start throwaway listeners either locally:
+
+```bash
+python3 examples/demo/listen.py 2201 2202 2203 2204 2205
+```
+
+or in an isolated container:
+
+```bash
+docker compose -f examples/demo/docker-compose.yml up
+```
+
+Then run against the demo config:
+
+```bash
+./bin/ssherif --config examples/demo/config.json
+```
+
+![Root view of the demo config](docs/screenshots/root.png)
+
+Stop the local script with `Ctrl+C` and the container with
+`docker compose -f examples/demo/docker-compose.yml down`.
 
 ## License
 
