@@ -21,7 +21,7 @@ make build
 ./bin/ssherif
 ```
 
-Or just `go run .`.
+Or `make run` to run with a version derived from git tags.
 
 The config is created automatically on first run:
 
@@ -167,6 +167,20 @@ make cross
 ```
 
 `make cross` builds Linux amd64, macOS arm64/amd64, and Windows amd64 binaries.
+
+## Releasing
+
+Merging `develop` into `main` with a merge commit triggers a release when the
+history since the last tag contains a `fix:`, `feat:`, or breaking (`!`) commit.
+Woodpecker derives the next version from Conventional Commits, pushes the tag,
+and publishes the cross-built archives and checksums to GitHub Releases. The
+first release is `v1.0.0`.
+
+`docs:`, `ci:`, `test:`, `style:`, and `chore:` commits do not trigger a release.
+Use `feat(help):` or `fix(help):` for user-visible in-app help and legend changes.
+
+Local builds derive their version from `git describe`; use `make build` or
+`make run` if you want the version shown in-app.
 
 ## Demo and screenshots
 
