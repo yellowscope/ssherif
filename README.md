@@ -6,6 +6,30 @@ manage bookmarks in-app, and land directly in a real interactive SSH session.
 
 ![SSHerif showing nested groups and live server status](docs/screenshots/production.png)
 
+## Install
+
+Linux and macOS:
+
+```bash
+curl -fsSL https://github.com/yellowscope/ssherif/releases/latest/download/install.sh | sh
+```
+
+This installs to `~/.local/bin`. Override the destination with
+`SSHERIF_INSTALL_DIR`.
+
+Windows PowerShell:
+
+```powershell
+irm https://github.com/yellowscope/ssherif/releases/latest/download/install.ps1 | iex
+```
+
+This installs to `%LOCALAPPDATA%\Programs\ssherif` and adds it to the user PATH.
+
+The installers verify the release checksum. They also support `SSHERIF_REPO`
+and `SSHERIF_DOWNLOAD_BASE`. While the repository is private, set
+`GITHUB_TOKEN`; the Unix installer also requires `gh` for authenticated
+downloads.
+
 ## Build and run
 
 Requirements:
