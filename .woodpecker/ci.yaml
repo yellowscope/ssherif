@@ -1,0 +1,17 @@
+when:
+  - event: [pull_request, push]
+    branch: [develop, main]
+
+steps:
+  check:
+    image: golang:1.26
+    commands:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+      - go test ./...
+
+  release-config:
+    image: goreleaser/goreleaser:v2.20.4
+    commands:
+      - goreleaser check
+      - goreleaser build --snapshot --clean

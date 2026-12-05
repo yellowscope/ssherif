@@ -1,0 +1,190 @@
+package ui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"ssherif/internal/config"
+)
+
+func TestSettingsOpensWithSAndPrefillsBinaries(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 80, 24
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("Executable: %v", err)
+	}
+	m.cfg.Settings.SSHBinary = self
+	m.cfg.Settings.TmuxBinary = self
+
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'S', Text: "S"})
+	got := updated.(Model)
+	if got.mode != ModeSettings {
+		t.Fatalf("mode = %v, want settings", got.mode)
+	}
+	if got.form == nil || got.form.Kind != formSettings {
+		t.Fatalf("form = %#v", got.form)
+	}
+	if value := got.form.Fields[settingsFieldSSH].Input.Value(); value != self {
+		t.Fatalf("ssh field = %q, want %q", value, self)
+	}
+	if value := got.form.Fields[settingsFieldTmux].Input.Value(); value != self {
+		t.Fatalf("tmux field = %q, want %q", value, self)
+	}
+
+	plain := ansi.Strip(got.render())
+	for _, want := range []string{"Settings", "SSH binary", "Tmux binary", "Use tmux", "blank uses PATH lookup"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("settings page missing %q:\n%s", want, plain)
+		}
+	}
+}
+
+func TestSaveSettingsAppliesBinaries(t *testing.T) {
+	m := testModel(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("Executable: %v", err)
+	}
+	m.width, m.height = 80, 24
+	m.form = newSettingsForm(m.cfg, m.w())
+	m.mode = ModeSettings
+	m.form.Fields[settingsFieldSSH].Input.SetValue(self)
+	m.form.Fields[settingsFieldTmux].Input.SetValue(self)
+
+	updated, _ := m.saveSettingsForm()
+	got := updated.(Model)
+	if got.mode != ModeBrowse {
+		t.Fatalf("mode = %v, want browse", got.mode)
+	}
+	if got.cfg.Settings.SSHBinary != self || got.cfg.Settings.TmuxBinary != self {
+		t.Fatalf("saved settings = %q, %q", got.cfg.Settings.SSHBinary, got.cfg.Settings.TmuxBinary)
+	}
+	if got.builder == nil || got.builder.Err != nil {
+		t.Fatalf("builder = %#v", got.builder)
+	}
+	if got.sessions == nil || !got.sessions.Available() {
+		t.Fatalf("sessions = %#v", got.sessions)
+	}
+
+	loaded, _, err := config.Load(filepath.Clean(got.cfgPath))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.Settings.SSHBinary != self || loaded.Settings.TmuxBinary != self {
+		t.Fatalf("persisted settings = %q, %q", loaded.Settings.SSHBinary, loaded.Settings.TmuxBinary)
+	}
+}
+
+func TestSaveSettingsReportsMissingExplicitTmux(t *testing.T) {
+	m := testModel(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("Executable: %v", err)
+	}
+	missing := filepath.Join(t.TempDir(), "missing-tmux")
+	m.width, m.height = 80, 24
+	m.form = newSettingsForm(m.cfg, m.w())
+	m.mode = ModeSettings
+	m.form.Fields[settingsFieldSSH].Input.SetValue(self)
+	m.form.Fields[settingsFieldTmux].Input.SetValue(missing)
+
+	updated, _ := m.saveSettingsForm()
+	got := updated.(Model)
+	if !strings.Contains(strings.ToLower(got.errMsg), "tmux") {
+		t.Fatalf("errMsg = %q, want a tmux error", got.errMsg)
+	}
+}
+
+func TestSaveSettingsKeepsConfigWhenSSHMissing(t *testing.T) {
+	m := testModel(t)
+	missing := filepath.Join(t.TempDir(), "missing-ssh")
+	m.width, m.height = 80, 24
+	m.form = newSettingsForm(m.cfg, m.w())
+	m.mode = ModeSettings
+	m.form.Fields[settingsFieldSSH].Input.SetValue(missing)
+
+	updated, _ := m.saveSettingsForm()
+	got := updated.(Model)
+	if got.cfg.Settings.SSHBinary != missing {
+		t.Fatalf("sshBinary = %q, want %q", got.cfg.Settings.SSHBinary, missing)
+	}
+	if got.errMsg == "" || !strings.Contains(strings.ToLower(got.errMsg), "ssh client") {
+		t.Fatalf("errMsg = %q, want an SSH client error", got.errMsg)
+	}
+}
+
+func TestSettingsSessionModePrefillsCyclesAndSaves(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 80, 24
+	m.cfg.Settings.SessionMode = config.SessionModeTmux
+	m.form = newSettingsForm(m.cfg, m.w())
+	m.mode = ModeSettings
+
+	if got := m.form.Fields[settingsFieldSessions].Value; got != 1 {
+		t.Fatalf("session select value = %d, want 1 (Always)", got)
+	}
+	if value := m.form.Fields[settingsFieldSessions].Options[m.form.Fields[settingsFieldSessions].Value]; value != "Always" {
+		t.Fatalf("session label = %q, want Always", value)
+	}
+
+	m.form.setFocus(settingsFieldSessions)
+	updated, _ := m.updateForm(tea.KeyPressMsg{Code: tea.KeyRight})
+	m = updated.(Model)
+	if got := m.form.Fields[settingsFieldSessions].Value; got != 2 {
+		t.Fatalf("session select value after right = %d, want 2 (Never)", got)
+	}
+
+	updated, _ = m.updateForm(tea.KeyPressMsg{Code: tea.KeyRight})
+	m = updated.(Model)
+	if got := m.form.Fields[settingsFieldSessions].Value; got != 0 {
+		t.Fatalf("session select value after wrap = %d, want 0 (Auto)", got)
+	}
+
+	m.form.Fields[settingsFieldSessions].Value = 2 // Never
+	updated, _ = m.saveSettingsForm()
+	m = updated.(Model)
+	if m.cfg.Settings.SessionMode != config.SessionModeSingle {
+		t.Fatalf("saved sessionMode = %q, want single", m.cfg.Settings.SessionMode)
+	}
+	if m.sessionMode != config.SessionModeSingle {
+		t.Fatalf("effective sessionMode = %q, want single", m.sessionMode)
+	}
+
+	loaded, _, err := config.Load(m.cfgPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.Settings.SessionMode != config.SessionModeSingle {
+		t.Fatalf("persisted sessionMode = %q, want single", loaded.Settings.SessionMode)
+	}
+}
+
+func TestSettingsSingleModeSkipsMissingTmuxWarning(t *testing.T) {
+	m := testModel(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("Executable: %v", err)
+	}
+	missing := filepath.Join(t.TempDir(), "missing-tmux")
+	m.width, m.height = 80, 24
+	m.form = newSettingsForm(m.cfg, m.w())
+	m.mode = ModeSettings
+	m.form.Fields[settingsFieldSSH].Input.SetValue(self)
+	m.form.Fields[settingsFieldTmux].Input.SetValue(missing)
+	m.form.Fields[settingsFieldSessions].Value = 2 // Never
+
+	updated, _ := m.saveSettingsForm()
+	got := updated.(Model)
+	if got.cfg.Settings.SessionMode != config.SessionModeSingle {
+		t.Fatalf("sessionMode = %q, want single", got.cfg.Settings.SessionMode)
+	}
+	if strings.Contains(strings.ToLower(got.errMsg), "tmux") {
+		t.Fatalf("errMsg = %q, should not warn about tmux in single mode", got.errMsg)
+	}
+}

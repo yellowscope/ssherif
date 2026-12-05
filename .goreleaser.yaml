@@ -1,0 +1,79 @@
+version: 2
+
+project_name: ssherif
+
+before:
+  hooks:
+    - go test ./...
+
+builds:
+  - id: ssherif
+    main: .
+    binary: ssherif
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: linux
+        goarch: arm64
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w
+      - -X ssherif/internal/version.Version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: ssherif
+    ids:
+      - ssherif
+    name_template: >-
+      {{ .ProjectName }}_{{ .Os }}_{{ .Arch }}
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^chore:'
+      - '^ci:'
+      - '^test:'
+      - '^style:'
+      - '^Merge '
+  groups:
+    - title: Features
+      regexp: '^feat(\(.+\))?!?:'
+      order: 0
+    - title: Fixes
+      regexp: '^fix(\(.+\))?!?:'
+      order: 1
+    - title: Other Changes
+      order: 999
+
+release:
+  github:
+    owner: yellowscope
+    name: ssherif
+  draft: false
+  prerelease: auto
+  replace_existing_artifacts: true
+  mode: replace
+  name_template: "{{ .ProjectName }} {{ .Tag }}"

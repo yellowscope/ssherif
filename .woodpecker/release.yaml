@@ -1,0 +1,60 @@
+clone:
+  git:
+    image: woodpeckerci/plugin-git:2.12.1
+    settings:
+      tags: true
+      partial: false
+      depth: 0
+
+when:
+  - event: push
+    branch: main
+
+depends_on:
+  - ci
+
+concurrency: 1
+
+steps:
+  release:
+    image: goreleaser/goreleaser:v2.20.4
+    environment:
+      GITHUB_TOKEN:
+        from_secret: github_token
+    commands:
+      - git config user.name "ssherif release bot"
+      - git config user.email "ssherif-release@users.noreply.github.com"
+      - go install github.com/caarlos0/svu/v3@v3.4.4
+      - |
+        set -eu
+
+        svu="$(go env GOPATH)/bin/svu"
+        head="$(git rev-parse HEAD)"
+        current="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
+
+        if [ -z "$current" ]; then
+          tag="v1.0.0"
+        else
+          tag="$("$svu" next)"
+          if [ "$tag" = "$current" ]; then
+            if [ "$(git rev-parse "refs/tags/$current^{}")" = "$head" ]; then
+              echo "Tag $current already points at this commit; retrying release."
+            else
+              echo "No release-worthy changes since $current; skipping."
+              exit 0
+            fi
+          fi
+        fi
+
+        if git rev-parse -q --verify "refs/tags/$tag^{}" >/dev/null; then
+          if [ "$(git rev-parse "refs/tags/$tag^{}")" != "$head" ]; then
+            echo "Tag $tag already exists on another commit; skipping."
+            exit 0
+          fi
+        else
+          git tag "$tag"
+          git config credential.helper '!f() { printf "username=x-access-token\npassword=%s\n" "${GITHUB_TOKEN}"; }; f'
+          git push "https://github.com/${CI_REPO}.git" "$tag"
+        fi
+
+        goreleaser release --clean
