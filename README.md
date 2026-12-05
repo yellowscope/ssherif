@@ -15,7 +15,7 @@ curl -fsSL https://github.com/yellowscope/ssherif/releases/latest/download/insta
 ```
 
 This installs to `~/.local/bin`. Override the destination with
-`SSHERIF_INSTALL_DIR`.
+`SSHERIF_INSTALL_DIR`, and make sure that directory is on your `PATH`.
 
 Windows PowerShell:
 
@@ -25,10 +25,17 @@ irm https://github.com/yellowscope/ssherif/releases/latest/download/install.ps1 
 
 This installs to `%LOCALAPPDATA%\Programs\ssherif` and adds it to the user PATH.
 
-The installers verify the release checksum. They also support `SSHERIF_REPO`
-and `SSHERIF_DOWNLOAD_BASE`. While the repository is private, set
-`GITHUB_TOKEN`; the Unix installer also requires `gh` for authenticated
-downloads.
+Both installers verify the release checksum before installing.
+
+Requirements:
+
+- Supported platforms: Linux amd64, macOS amd64/arm64, and Windows amd64.
+- Linux/macOS: `curl` and `tar`, plus `sha256sum` or `shasum`.
+- Windows: PowerShell 5.1 or newer.
+- Private releases: a `GITHUB_TOKEN` with read access to the repository. The
+  Unix installer also requires `gh`.
+
+The installers also support `SSHERIF_REPO` and `SSHERIF_DOWNLOAD_BASE`.
 
 ## Build and run
 
