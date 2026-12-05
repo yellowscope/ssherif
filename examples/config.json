@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "settings": {
+    "probeMode": "tcp",
+    "probeTimeoutMs": 1500,
+    "probeConcurrency": 8,
+    "sessionMode": "auto",
+    "sessionSocket": "ssherif",
+    "sshBinary": "ssh",
+    "tmuxBinary": "tmux"
+  },
+  "credentials": [
+    {
+      "id": "prod-admin",
+      "name": "Prod Admin",
+      "username": "deploy",
+      "passwordRef": "credential/prod-admin"
+    }
+  ],
+  "groups": [
+    {
+      "id": "production",
+      "name": "Production",
+      "tags": ["prod", "production"],
+      "servers": [
+        {
+          "id": "prod-web-01",
+          "displayName": "web-01",
+          "host": "10.0.1.10",
+          "port": 22,
+          "username": "deploy",
+          "keyPath": "~/.ssh/prod_ed25519",
+          "description": "Primary web node",
+          "tags": ["web", "prod"]
+        }
+      ],
+      "subgroups": [
+        {
+          "id": "production-databases",
+          "name": "Databases",
+          "tags": ["db", "data"],
+          "servers": [
+            {
+              "id": "prod-db-01",
+              "displayName": "db-primary",
+              "host": "db1.internal.example.com",
+              "port": 2222,
+              "username": "dba",
+              "passwordRef": "server/prod-db-01",
+              "description": "Postgres primary",
+              "tags": ["db", "prod"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lab",
+      "name": "Lab",
+      "servers": [
+        {
+          "id": "lab-db-01",
+          "displayName": "lab-db",
+          "host": "lab1.example.com",
+          "port": 22,
+          "credentialId": "prod-admin",
+          "description": "Uses a shared saved credential",
+          "tags": ["lab", "db"]
+        }
+      ],
+      "subgroups": []
+    }
+  ]
+}
