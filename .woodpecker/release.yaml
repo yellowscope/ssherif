@@ -28,6 +28,11 @@ steps:
       - |
         set -eu
 
+        if [ -z "${GITHUB_TOKEN:-}" ]; then
+          echo "GITHUB_TOKEN is empty: add the Woodpecker secret 'github_token' and enable the 'manual' event for it." >&2
+          exit 1
+        fi
+
         svu="$(go env GOPATH)/bin/svu"
         head="$(git rev-parse HEAD)"
         current="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
