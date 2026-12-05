@@ -177,8 +177,9 @@ publishes the cross-built archives and checksums to GitHub Releases. The first
 release is `v1.0.0`.
 
 The release step needs a Woodpecker secret named `github_token` with
-`Contents: Read and write` access. Enable the `manual` event for that secret;
-Woodpecker does not expose secrets to manual pipelines by default.
+`Contents: Read and write` access. Create it as a repository secret, and enable
+the `manual` event; Woodpecker does not expose secrets to manual pipelines by
+default.
 
 A release is created when the history since the last tag contains a `fix:`,
 `feat:`, or breaking (`!`) commit. `docs:`, `ci:`, `test:`, `style:`, and
