@@ -28,8 +28,8 @@ steps:
       - |
         set -eu
 
-        if [ -z "${GITHUB_TOKEN:-}" ]; then
-          echo "GITHUB_TOKEN is empty: add the Woodpecker secret 'github_token' and enable the 'manual' event for it." >&2
+        if [ -z "$${GITHUB_TOKEN:-}" ]; then
+          echo "GITHUB_TOKEN is empty: ensure the 'github_token' secret is available to this repository and has the 'manual' event enabled." >&2
           exit 1
         fi
 
@@ -58,8 +58,8 @@ steps:
           fi
         else
           git tag "$tag"
-          git config credential.helper '!f() { printf "username=x-access-token\npassword=%s\n" "${GITHUB_TOKEN}"; }; f'
-          git push "https://github.com/${CI_REPO}.git" "$tag"
+          git config credential.helper '!f() { printf "username=x-access-token\npassword=%s\n" "$${GITHUB_TOKEN}"; }; f'
+          git push "https://github.com/$${CI_REPO}.git" "$tag"
         fi
 
         goreleaser release --clean
