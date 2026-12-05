@@ -1,5 +1,5 @@
 when:
-  - event: [pull_request, push]
+  - event: [pull_request, push, manual]
     branch: [develop, main]
 
 steps:

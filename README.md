@@ -170,14 +170,16 @@ make cross
 
 ## Releasing
 
-Merging `develop` into `main` with a merge commit triggers a release when the
-history since the last tag contains a `fix:`, `feat:`, or breaking (`!`) commit.
-Woodpecker derives the next version from Conventional Commits, pushes the tag,
-and publishes the cross-built archives and checksums to GitHub Releases. The
-first release is `v1.0.0`.
+Merge `develop` into `main` with a merge commit, then run the release workflow
+manually from Woodpecker on `main`. The release workflow derives the next
+version from Conventional Commits since the last tag, pushes the tag, and
+publishes the cross-built archives and checksums to GitHub Releases. The first
+release is `v1.0.0`.
 
-`docs:`, `ci:`, `test:`, `style:`, and `chore:` commits do not trigger a release.
-Use `feat(help):` or `fix(help):` for user-visible in-app help and legend changes.
+A release is created when the history since the last tag contains a `fix:`,
+`feat:`, or breaking (`!`) commit. `docs:`, `ci:`, `test:`, `style:`, and
+`chore:` commits do not trigger a release. Use `feat(help):` or `fix(help):` for
+user-visible in-app help and legend changes.
 
 Local builds derive their version from `git describe`; use `make build` or
 `make run` if you want the version shown in-app.
