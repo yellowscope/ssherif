@@ -415,3 +415,8 @@ make cross
 ```
 
 `make cross` builds Linux amd64, macOS arm64/amd64, and Windows amd64 binaries.
+
+## License
+
+SSHerif is licensed under the GNU General Public License v3.0. See
+[`LICENSE`](LICENSE).
