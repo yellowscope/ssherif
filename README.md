@@ -32,10 +32,6 @@ Requirements:
 - Supported platforms: Linux amd64, macOS amd64/arm64, and Windows amd64.
 - Linux/macOS: `curl` and `tar`, plus `sha256sum` or `shasum`.
 - Windows: PowerShell 5.1 or newer.
-- Private releases: a `GITHUB_TOKEN` with read access to the repository. The
-  Unix installer also requires `gh`.
-
-The installers also support `SSHERIF_REPO` and `SSHERIF_DOWNLOAD_BASE`.
 
 ## Build and run
 
