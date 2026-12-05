@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "settings": {
+    "probeMode": "tcp",
+    "probeTimeoutMs": 500,
+    "probeConcurrency": 8,
+    "sessionMode": "single",
+    "sessionSocket": "ssherif-demo",
+    "sshBinary": "ssh",
+    "tmuxBinary": "tmux"
+  },
+  "servers": [
+    {
+      "id": "jump-01",
+      "displayName": "jump-01",
+      "host": "127.0.0.1",
+      "port": 2204,
+      "username": "ops",
+      "description": "Shared jump host",
+      "tags": ["jump"]
+    },
+    {
+      "id": "legacy-01",
+      "displayName": "legacy-01",
+      "host": "127.0.0.1",
+      "port": 2294,
+      "username": "ops",
+      "description": "Decommissioned bastion",
+      "tags": ["legacy"]
+    }
+  ],
+  "groups": [
+    {
+      "id": "production",
+      "name": "Production",
+      "tags": ["prod"],
+      "servers": [
+        {
+          "id": "prod-web-01",
+          "displayName": "web-01",
+          "host": "127.0.0.1",
+          "port": 2201,
+          "username": "deploy",
+          "description": "Primary web node",
+          "tags": ["web", "prod"]
+        },
+        {
+          "id": "prod-web-02",
+          "displayName": "web-02",
+          "host": "127.0.0.1",
+          "port": 2202,
+          "username": "deploy",
+          "description": "Secondary web node",
+          "tags": ["web", "prod"]
+        },
+        {
+          "id": "prod-web-03",
+          "displayName": "web-03",
+          "host": "127.0.0.1",
+          "port": 2291,
+          "username": "deploy",
+          "description": "Draining web node",
+          "tags": ["web", "prod"]
+        }
+      ],
+      "subgroups": [
+        {
+          "id": "production-data",
+          "name": "Data",
+          "tags": ["db"],
+          "servers": [
+            {
+              "id": "prod-db-01",
+              "displayName": "db-primary",
+              "host": "127.0.0.1",
+              "port": 2203,
+              "username": "dba",
+              "description": "Postgres primary",
+              "tags": ["db", "prod"]
+            },
+            {
+              "id": "prod-db-02",
+              "displayName": "db-replica",
+              "host": "127.0.0.1",
+              "port": 2292,
+              "username": "dba",
+              "description": "Postgres replica",
+              "tags": ["db", "prod"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "staging",
+      "name": "Staging",
+      "tags": ["stage"],
+      "servers": [
+        {
+          "id": "stg-app-01",
+          "displayName": "app-01",
+          "host": "127.0.0.1",
+          "port": 2293,
+          "username": "deploy",
+          "description": "Staging app node",
+          "tags": ["app", "stage"]
+        }
+      ],
+      "subgroups": [
+        {
+          "id": "staging-workers",
+          "name": "Workers",
+          "tags": ["worker"],
+          "servers": [
+            {
+              "id": "stg-worker-01",
+              "displayName": "worker-01",
+              "host": "127.0.0.1",
+              "port": 2205,
+              "username": "deploy",
+              "description": "Background job worker",
+              "tags": ["worker", "stage"]
+            },
+            {
+              "id": "stg-worker-02",
+              "displayName": "worker-02",
+              "host": "127.0.0.1",
+              "port": 2295,
+              "username": "deploy",
+              "description": "Idle job worker",
+              "tags": ["worker", "stage"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

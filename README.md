@@ -1,61 +1,45 @@
 # SSHerif
 
-A keyboard-driven SSH bookmark TUI built with Go and Bubble Tea. Browse nested
-groups, search across all servers, filter by tags, check reachability, manage
-bookmarks in-app, and land directly in a real interactive SSH session.
+A keyboard-driven SSH bookmark manager built with Go and Bubble Tea. Browse
+nested groups, search across every server, filter by tags, check reachability,
+manage bookmarks in-app, and land directly in a real interactive SSH session.
 
-## Requirements
-
-- Go **1.26+** (Bubble Tea v2 requires Go 1.26)
-- An OpenSSH-compatible client. The executable can be overridden with
-  `settings.sshBinary` or from the in-app Settings screen (`S`).
-- Optional: an OS keychain / Secret Service provider for password auth
-- Optional: `tmux` for persistent, switchable live sessions. The executable can
-  be overridden with `settings.tmuxBinary`. Without tmux, `auto` session mode
-  runs a single foreground SSH session and there is no detach key.
+![SSHerif showing nested groups and live server status](docs/screenshots/production.png)
 
 ## Build and run
+
+Requirements:
+
+- Go **1.26+**
+- An OpenSSH-compatible `ssh` client
+- Optional: `tmux` for persistent, switchable sessions
+- Optional: an OS keychain (Secret Service, macOS Keychain, Windows Credential
+  Manager) for stored passwords
 
 ```bash
 make build
 ./bin/ssherif
 ```
 
-Or:
+Or just `go run .`.
 
-```bash
-go run .
-```
-
-Choose a config file explicitly:
-
-```bash
-./bin/ssherif --config ./examples/config.json
-```
-
-Config path resolution order:
-
-1. `--config <path>`
-2. `SSHERIF_CONFIG`
-3. `os.UserConfigDir()/ssherif/config.json`
-
-Typical defaults:
+The config is created automatically on first run:
 
 - Linux: `~/.config/ssherif/config.json`
 - macOS: `~/Library/Application Support/ssherif/config.json`
 - Windows: `%AppData%\ssherif\config.json`
 
-The config is created automatically on first run. If a config from the old
-`ys-ssh` location exists, it is migrated to the new path automatically.
+Override it with `--config <path>` or `SSHERIF_CONFIG`. An example lives in
+[`examples/config.json`](examples/config.json).
 
 ## Keys
 
 | Key | Action |
 | --- | --- |
 | `↑` / `k`, `↓` / `j` | Move |
-| `PgUp` / `PgDn` | Move one page through long lists |
+| `PgUp` / `PgDn` | Move one page |
 | `Enter` | Open group or connect |
-| `→` / `l` | Open group (servers require `Enter`) |
+| `→` / `l` | Open group (servers need `Enter`) |
 | `←` / `h` / `Backspace` | Go up |
 | `/` | Search all servers |
 | `t` | Filter by tags |
@@ -67,343 +51,111 @@ The config is created automatically on first run. If a config from the old
 | `r` / `R` | Refresh status / reload config |
 | `s` | Live sessions: attach, kill, refresh |
 | `S` | Settings: session mode and SSH/tmux executables |
-| `Ctrl+]` | Detach a live session (keeps it running); `exit`/`Ctrl+D` disconnects and ends it |
+| `Ctrl+]` | Detach a live session (keeps it running) |
 | `?` | Manual and key reference |
 | `q` / `Ctrl+C` | Quit |
-| Mouse click | Select a row; click the selected row to open/connect |
-| Mouse wheel | Move through lists |
+| Mouse click / wheel | Select or open a row / scroll lists |
 
-Confirmation dialogs use `↑`/`↓` (or `j`/`k`) to choose an option, `Enter` to
-confirm, and `Esc` to cancel. The `?` manual scrolls with `↑`/`↓` (or `j`/`k`)
-and `PgUp`/`PgDn`.
+Dialogs use `↑`/`↓` (or `j`/`k`) and `Enter`, with `Esc` to cancel. Hold `Shift`
+while dragging to use your terminal's native text selection.
 
-Mouse capture is always on. Hold `Shift` while dragging to use your terminal's
-native text selection (support varies by terminal). Clicks work across the
-browse list, tag/key/host/group/credential pickers, credential screen, form
-fields, the password prompt, and confirmation dialog options.
+## Browsing and searching
 
-Search matches display name, host, username, description, tags, group names,
-group tags, and saved credential names/usernames. Group tags are inherited by every server beneath them. Prefix a
-search with `#` to search tags only, e.g. `#prod`; multiple terms are ANDed, so
-`#prod web` matches servers tagged with both. Selected tags use AND semantics.
-Search and tag filtering both work across the entire tree.
+`Enter` opens a group or connects to a server. Press `/` to search the whole
+tree and `t` to filter by tags. Search matches display name, host, username,
+description, tags, group names, group tags, and saved credential names.
 
-## Custom SSH and tmux binaries
+Group tags are inherited by every server beneath them. Prefix a search with `#`
+to match tags only, e.g. `#prod web` finds servers tagged with both `prod` and
+`web`. Multiple terms and selected tags are ANDed.
 
-SSHerif resolves the executable the same way for both `sshBinary` and
-`tmuxBinary`:
+## Managing servers
 
-- Blank (the default) looks up `ssh` or `tmux` in `PATH`.
-- A bare name such as `ssh-wrapper` is also looked up in `PATH`.
-- A path containing a separator, `~`, or `$VAR` is expanded and used directly:
-  `/usr/bin/ssh`, `~/bin/ssh`, `$HOME/bin/ssh`, or `./tools/ssh`.
-- Relative paths are resolved against the config file's directory.
+Press `a` to add a server; the **Group** field defaults to where you are, and
+`Enter` lets you pick the top level or another group. Create groups with `g`.
 
-Press `S` to edit both values in-app; changes apply immediately and are saved to
-the config. You can also edit them directly:
+To move a server, press `e`, change its **Group**, and save with `Ctrl+S`. If you
+leave a form with unsaved changes, SSHerif asks whether to save, keep editing, or
+discard. PgUp/PgDn and mouse work throughout.
 
-```json
-"sshBinary": "/usr/local/bin/ssh",
-"tmuxBinary": "/opt/homebrew/bin/tmux"
-```
+## Authentication
 
-Only a single executable is accepted. Extra arguments are not supported; put
-SSH options in `~/.ssh/config` instead. The executable must be
-OpenSSH-compatible because SSHerif passes flags such as `-p`, `-i`, and
-`-o IdentitiesOnly=yes`.
+The server form's **Auth** field cycles through these modes with `←`/`→` or
+space:
 
-## Adding and moving servers
+- **SSH config/agent** — use `~/.ssh/config`, `ssh-agent`, and your default
+  identities.
+- **Key file** — offer only the chosen key (`-i` with `IdentitiesOnly=yes`).
+  Load passphrase-protected keys into `ssh-agent`.
+- **Password** — the login password is stored in the OS keychain. Leave it
+  blank to have ssh prompt at login; set it later with `p`.
+- **Key + password** — try the key first, then the keychain password.
+- **Saved credential** — use a named username/password pair from the credential
+  store.
+- **Key + saved credential** — try the key first, then the saved credential.
 
-Press `a` to add a server. The form's **Group** field defaults to the location you
-are viewing, including the top level; focus it and press `Enter` to choose the
-top level or a different existing group. Create new groups with `g`.
+Passwords never live in the config file, only a keychain reference. The form
+shows `***** already set` when a secret exists; leave it blank to keep it.
 
-To move a server, press `e` on it, change the **Group** field, and save with
-`Ctrl+S`. The move happens only on save; `Esc` on an unchanged form closes it,
-but if you have unsaved changes SSHerif asks whether to save, keep editing, or
-discard. SSHerif keeps you in the group you were browsing and reports the
-destination in the status row.
-
-## Config schema
-
-The config is recursive JSON: groups contain servers and optional nested
-subgroups. Servers can also live at the top level, outside any group, in a
-top-level `servers` array.
-
-```json
-{
-  "version": 1,
-  "settings": {
-    "probeMode": "tcp",
-    "probeTimeoutMs": 1500,
-    "probeConcurrency": 8,
-    "sessionMode": "auto",
-    "sessionSocket": "ssherif",
-    "sshBinary": "ssh",
-    "tmuxBinary": "tmux"
-  },
-  "servers": [
-    {
-      "id": "bastion",
-      "displayName": "bastion",
-      "host": "bastion.example.com",
-      "port": 22,
-      "username": "deploy",
-      "description": "Reachable without a group",
-      "tags": ["bastion"]
-    }
-  ],
-  "groups": [
-    {
-      "id": "production",
-      "name": "Production",
-      "tags": ["prod"],
-      "servers": [
-        {
-          "id": "prod-web-01",
-          "displayName": "web-01",
-          "host": "10.0.1.10",
-          "port": 22,
-          "username": "deploy",
-          "keyPath": "~/.ssh/prod_ed25519",
-          "description": "Primary web node",
-          "tags": ["web", "prod"]
-        }
-      ],
-      "subgroups": [
-        {
-          "id": "production-databases",
-          "name": "Databases",
-          "tags": ["db"],
-          "servers": [
-            {
-              "id": "prod-db-01",
-              "displayName": "db-primary",
-              "host": "db1.internal.example.com",
-              "port": 2222,
-              "username": "dba",
-              "passwordRef": "server/prod-db-01",
-              "description": "Postgres primary",
-              "tags": ["db", "prod"]
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
-A complete example is in [`examples/config.json`](examples/config.json).
-
-Rules:
-
-- IDs are auto-generated by the TUI and are immutable.
-- Group and server IDs must be unique across the config.
-- Servers may be defined at the top level (`servers`) or inside a group.
-- `displayName` and `host` are required for servers.
-- `port` defaults to `22`.
-- `username` may be blank to rely on `~/.ssh/config` or the current OS user.
-- `keyPath` supports `~/`, environment variables, and paths relative to the
-  config file.
-- `tags` are optional on servers and groups. Group tags are inherited by
-  nested servers, so tagging a group `aws` makes every server beneath it match
-  an `aws` search or tag filter.
-- `sshBinary` and `tmuxBinary` are optional; blank means look up `ssh` / `tmux`
-  in `PATH`. See [Custom SSH and tmux binaries](#custom-ssh-and-tmux-binaries).
-- No raw passwords are ever stored in JSON.
-
-## Importing hosts you have used before
-
-Press `i` to scan local OpenSSH files for hosts to import. SSHerif reads:
-
-- `~/.ssh/known_hosts` — plaintext entries only. OpenSSH hashes entries by
-  default on many systems; hashed entries cannot be reversed and are skipped.
-- `~/.ssh/config` — the first concrete alias of each `Host` block, plus its
-  `HostName`, `User`, and `Port`.
-
-Press `/` to search by name, then type to filter the list. Use `↑`/`↓` (or
-`j`/`k`) to move, `space` to toggle, `enter` to import, and `esc` to cancel.
-While searching, `tab` toggles the highlighted host and `esc` clears the
-search. With nothing selected, `enter` imports the highlighted host. Hosts
-already present with the same host and port are hidden, and the subtitle
-reports how many were skipped.
-
-Imported servers go into the open group. At the root, SSHerif reuses or creates
-an `Imported` group. SSH config aliases are stored as the alias so existing ssh
-config behavior (ProxyJump, IdentityFile, etc.) keeps working; status probes
-for aliases follow the same DNS limitation described below.
-
-## Choosing authentication
-
-The add/edit server form has an **Auth** field. Use `←`/`→` (or `space`) to
-cycle the mode; the form shows only the fields that mode needs.
-
-- **SSH config/agent** — no SSHerif credentials. Uses `~/.ssh/config`,
-  `ssh-agent`, and your default identities.
-- **Key file** — passes `-i <keyPath> -o IdentitiesOnly=yes`, so only that key
-  is offered. Passphrase-protected keys should be loaded in `ssh-agent`.
-- **Password** — type the account password directly in the form, under
-  Username; it is stored in the OS keychain. This is the SSH login password,
-  not a key passphrase. Leave the password blank to save the username and let
-  ssh prompt for the password at login; you can store it later with `p`.
-- **Key + password** — offers the key first, then falls back to the keychain
-  password entered in the form.
-- **Saved credential** — uses a named username/password pair from the credential
-  store. The credential supplies the login username.
-- **Key + saved credential** — offers the key first, then the saved
-  credential's password.
-
-For the per-server password modes SSHerif manages the keychain reference
-automatically (`server/<id>` for new servers) and never shows it in the form.
-Existing custom references are preserved when editing. When a password is
-already stored, the Password field shows `***** already set — type to replace`;
-leave it blank to keep the existing secret. You can still rotate a password
-later with `p`.
-
-## Key path helpers
-
-In the server form, the key path field autocompletes from candidate private
-keys in `~/.ssh`. Type a prefix such as `~/.ssh/id_` and press `Tab` to accept
-the completion.
-
-Press `Ctrl+O` while the key path field is focused to open a picker listing the
-candidate keys in `~/.ssh`. Public keys, `config`, `known_hosts`,
-`authorized_keys`, backups, and hidden files are excluded. The picker stores
-paths in portable `~/.ssh/...` form.
-
-You can still type any absolute or relative key path manually.
+In the key path field, type a prefix such as `~/.ssh/id_` and press `Tab` to
+complete, or press `Ctrl+O` to pick from keys in `~/.ssh`.
 
 ## Saved credentials
 
-A saved credential is a named username/password pair you can reuse across many
-servers. Update the password once and every server using that credential picks
-up the change.
+Press `C` to manage reusable named username/password pairs:
 
-Press `C` to open the credential screen:
+- `a` — add a credential
+- `e` / `Enter` — edit its name or username
+- `p` — rotate its password
+- `d` — delete it (only when no server uses it)
 
-- `a` — add a named credential (name + username, then password)
-- `e` / `Enter` — edit the name or username
-- `p` — rotate the stored password
-- `d` — delete it (blocked while any server still uses it)
+Pick one in the server form via the **Credential** field; the picker can also
+create a new one with `n`. A credential's username always wins over the server's
+Username field.
 
-In the server form, choose **Saved credential** or **Key + saved credential**,
-then focus the **Credential** field and press `Enter` to pick one. The picker can
-also create a new credential (`n`). When a saved credential is selected, the
-credential's username always wins over the server's Username field, so the
-username field is hidden.
+## Importing hosts
 
-Credentials live in the config as `credentials`, with only a keychain reference:
+Press `i` to scan local OpenSSH files. SSHerif reads plaintext entries from
+`~/.ssh/known_hosts` (hashed entries are skipped) and each `Host` alias plus its
+`HostName`, `User`, and `Port` from `~/.ssh/config`.
 
-```json
-"credentials": [
-  {
-    "id": "prod-admin",
-    "name": "Prod Admin",
-    "username": "deploy",
-    "passwordRef": "credential/prod-admin"
-  }
-]
-```
+Search by typing, move with `↑`/`↓`, toggle with `space`, import with `Enter`,
+and cancel with `Esc`. Hosts with the same host and port are skipped. Imports go
+into the open group, or an `Imported` group at the top level.
 
-Servers reference one with `"credentialId": "prod-admin"`. Existing per-server
-`passwordRef` entries keep working and are independent of saved credentials.
-The CLI secret commands accept credential refs too, e.g.
-`ssherif secret set credential/prod-admin`.
+## Live sessions
 
-## Password authentication
+With `tmux` installed, SSHerif keeps multiple SSH connections alive and switches
+between them using a dedicated tmux server (your own tmux sessions are left
+alone).
 
-`passwordRef` is a reference to a secret in the OS keychain. The JSON never
-contains the password.
+- Connecting runs SSH inside a tmux session and attaches the TUI to it.
+- `Ctrl+]` detaches and returns to SSHerif while the connection keeps running.
+- Type `exit` or `Ctrl+D` in the remote shell to end the connection.
+- Press `s` to attach to, kill (`x`), or refresh (`r`) live sessions.
+- Connecting to a server that already has sessions lets you pick one.
+- Quitting asks whether to keep sessions running or kill them.
 
-Manage secrets from the CLI:
-
-```bash
-ssherif secret set server/prod-db-01
-ssherif secret check server/prod-db-01
-ssherif secret delete server/prod-db-01
-```
-
-Or press `p` on a server in the TUI. If the server has no `passwordRef`, SSHerif
-assigns `server/<id>` and saves it before prompting.
-
-When connecting, SSHerif runs the real `ssh` binary with:
-
-- `SSH_ASKPASS` pointing at the SSHerif executable
-- `SSH_ASKPASS_REQUIRE=force`
-- a secret reference in the environment
-
-The helper mode looks up the secret and prints it only to ssh; it never places
-the secret in argv or logs. If no secret is stored for a server's reference,
-SSHerif runs ssh without askpass and ssh prompts for the password at login.
-
-Notes:
-
-- Linux needs a Secret Service provider (GNOME Keyring, KWallet via
-  `gnome-keyring`, etc.).
-- macOS uses Keychain.
-- Windows uses Credential Manager. Windows OpenSSH askpass support varies by
-  version; key/agent auth works regardless.
-- Key-based auth uses `-i <keyPath> -o IdentitiesOnly=yes`. Agent/default auth
-  is used when no key or password reference is configured.
-- `passwordRef` is the SSH account password, not a key passphrase. Load
-  passphrase-protected keys into `ssh-agent` instead.
-- Servers can live at the top level or inside groups. The add/edit form's Group
-  field offers the top level plus every existing group.
-
-## Live sessions and switching
-
-SSHerif can keep several SSH connections alive at once and switch between them.
-It uses tmux as the terminal multiplexer, running a dedicated tmux server on the
-socket named by `settings.sessionSocket` (default `ssherif`). Your own tmux
-sessions are not touched. Set `settings.tmuxBinary` (or use `S`) if tmux is not
-in `PATH`.
-
-- Connect as usual with `enter`. The SSH process runs inside a tmux session and
-  the TUI becomes a client of it. While attached, a status row reads
-  `SSHerif · tmux session` and shows the detach key, and the terminal title
-  becomes `SSHerif · tmux · <server>`.
-- Press `Ctrl+]` (or the usual tmux `Ctrl+b d`) to **detach**: you return to
-  SSHerif and the connection keeps running. This key is bound only on
-  SSHerif's dedicated tmux socket.
-- To **end** the connection, type `exit` (or `Ctrl+D`) in the remote shell. The
-  SSH process exits and the session ends, just like closing ssh.
-- Press `s` to open the **Sessions** screen. `enter` attaches the selected
-  session, `x` asks before **killing** it (force-terminating the connection
-  without logging out), `r` refreshes, `q` starts the normal quit flow, and
-  `esc` goes back.
-- Pressing `enter` on a server that already has live sessions opens a picker:
-  choose which live session to attach (newest first) or start a new one.
-- Quitting SSHerif while sessions are running asks whether to keep them
-  running, kill them all, or stay.
-
-`settings.sessionMode` controls the behavior. You can change it in the Settings
-screen (`S`, **Use tmux**) or directly in the config:
-
-- `auto` (default) — use tmux when it is installed, otherwise fall back to
-  running a single foreground SSH session as before.
-- `tmux` — require tmux. Connecting and the Sessions screen report an error if
-  tmux is missing.
-- `single` — always use the original single-session behavior.
-
-Windows has no tmux; `auto` therefore behaves like `single` there. Sessions
-persist across SSHerif restarts until they are killed or the machine reboots.
-Askpass environment variables are passed into each new tmux session, so
-password-based servers keep working.
+Set `settings.sessionMode` in the Settings screen (`S`) or config: `auto` uses
+tmux when available, `tmux` requires it, and `single` always uses one foreground
+session. Windows has no tmux, so `auto` behaves like `single` there.
 
 ## Availability checks
 
-The status dot is based on a lightweight TCP dial to `host:port`, with a
-configurable timeout/concurrency. It does not parse `~/.ssh/config` aliases or
-proxies yet; if you use an SSH config alias, use the real hostname for status
-checks or ignore the indicator.
+The status dot comes from a lightweight TCP dial to `host:port`, with
+configurable timeout and concurrency. It does not follow `~/.ssh/config` aliases
+or proxies yet, so use real hostnames for accurate status. Press `r` to refresh.
 
 - `●` green: reachable
 - `●` red: unreachable
 - spinner: pending
 - `○` gray: unknown
 
-Press `r` to refresh visible servers.
+## Settings
+
+Press `S` to change the session mode and the `ssh`/`tmux` executables. Blank
+values look up the command in `PATH`; a path or `~/`/`$VAR` value is used
+directly. Values apply immediately and are saved to the config.
 
 ## Development
 
@@ -415,6 +167,35 @@ make cross
 ```
 
 `make cross` builds Linux amd64, macOS arm64/amd64, and Windows amd64 binaries.
+
+## Demo and screenshots
+
+`examples/demo/config.json` is a fictional config for exercising the UI without
+real hosts. Servers on ports 2201-2205 show as green; ports 2291-2295 show as
+red because nothing listens there.
+
+Start throwaway listeners either locally:
+
+```bash
+python3 examples/demo/listen.py 2201 2202 2203 2204 2205
+```
+
+or in an isolated container:
+
+```bash
+docker compose -f examples/demo/docker-compose.yml up
+```
+
+Then run against the demo config:
+
+```bash
+./bin/ssherif --config examples/demo/config.json
+```
+
+![Root view of the demo config](docs/screenshots/root.png)
+
+Stop the local script with `Ctrl+C` and the container with
+`docker compose -f examples/demo/docker-compose.yml down`.
 
 ## License
 
