@@ -59,7 +59,10 @@ steps:
         else
           git tag "$tag"
           git config credential.helper '!f() { printf "username=x-access-token\npassword=%s\n" "$${GITHUB_TOKEN}"; }; f'
-          git push "https://github.com/$${CI_REPO}.git" "$tag"
+          if ! git push "https://github.com/$${CI_REPO}.git" "$tag"; then
+            echo "git push failed: github_token needs write access to $${CI_REPO}. For a private repository, use a classic PAT with the 'repo' scope or a fine-grained PAT with Contents: Read and write." >&2
+            exit 1
+          fi
         fi
 
         goreleaser release --clean

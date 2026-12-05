@@ -179,7 +179,8 @@ release is `v1.0.0`.
 The release step needs a Woodpecker secret named `github_token` with
 `Contents: Read and write` access. Create it as a repository secret, and enable
 the `manual` event; Woodpecker does not expose secrets to manual pipelines by
-default.
+default. Because the repository is private, a classic token needs the `repo`
+scope, and a fine-grained token must be granted access to this repository.
 
 A release is created when the history since the last tag contains a `fix:`,
 `feat:`, or breaking (`!`) commit. `docs:`, `ci:`, `test:`, `style:`, and
