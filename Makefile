@@ -1,5 +1,5 @@
 BINARY := bin/ssherif
-VERSION := $(shell cat VERSION)
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed 's/^v//' | grep . || echo dev)
 LDFLAGS := -X ssherif/internal/version.Version=$(VERSION)
 
 .PHONY: build run test vet fmt tidy clean cross
