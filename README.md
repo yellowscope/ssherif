@@ -70,6 +70,7 @@ Override it with `--config <path>` or `SSHERIF_CONFIG`. An example lives in
 | `↑` / `k`, `↓` / `j` | Move |
 | `PgUp` / `PgDn` | Move one page |
 | `Enter` | Open group or connect |
+| `f` | Connect with foreground ssh, bypassing tmux |
 | `→` / `l` | Open group (servers need `Enter`) |
 | `←` / `h` / `Backspace` | Go up |
 | `/` | Search all servers |
@@ -92,9 +93,11 @@ while dragging to use your terminal's native text selection.
 
 ## Browsing and searching
 
-`Enter` opens a group or connects to a server. Press `/` to search the whole
-tree and `t` to filter by tags. Search matches display name, host, username,
-description, tags, group names, group tags, and saved credential names.
+`Enter` opens a group or connects to a server. Press `f` to connect with
+foreground ssh when you want to bypass tmux for one connection. Press `/` to
+search the whole tree and `t` to filter by tags. Search matches display name,
+host, username, description, tags, group names, group tags, and saved credential
+names.
 
 Group tags are inherited by every server beneath them. Prefix a search with `#`
 to match tags only, e.g. `#prod web` finds servers tagged with both `prod` and
@@ -154,6 +157,33 @@ Search by typing, move with `↑`/`↓`, toggle with `space`, import with `Enter
 and cancel with `Esc`. Hosts with the same host and port are skipped. Imports go
 into the open group, or an `Imported` group at the top level.
 
+## Why use tmux?
+
+Foreground ssh runs a normal `ssh` process in your terminal: the connection
+lasts only while it is open, only one runs at a time, and SSHerif returns when
+ssh exits. tmux instead makes each SSH connection a persistent session. That
+brings several benefits:
+
+- Long-running jobs, logs, and shells keep running when you detach or leave
+  SSHerif, so a dropped terminal does not kill your work.
+- Switch between several servers without disconnecting or signing in again.
+- Detach with `Ctrl+]` and reattach later from the Sessions screen (`s`).
+- Survive an accidental terminal close or TUI crash and pick up where you left
+  off.
+- Sessions use a dedicated tmux server, so your own tmux sessions stay untouched.
+
+Without tmux, SSHerif uses foreground ssh. Press `f` to bypass tmux for one
+connection when you prefer that behavior.
+
+Install tmux with your package manager if it is missing:
+
+- Debian/Ubuntu: `sudo apt install tmux`
+- Fedora: `sudo dnf install tmux`
+- Arch: `sudo pacman -S tmux`
+- macOS: `brew install tmux`
+
+Windows does not support tmux, so SSHerif uses foreground ssh there.
+
 ## Live sessions
 
 With `tmux` installed, SSHerif keeps multiple SSH connections alive and switches
@@ -168,8 +198,8 @@ alone).
 - Quitting asks whether to keep sessions running or kill them.
 
 Set `settings.sessionMode` in the Settings screen (`S`) or config: `auto` uses
-tmux when available, `tmux` requires it, and `single` always uses one foreground
-session. Windows has no tmux, so `auto` behaves like `single` there.
+tmux when available, `tmux` requires it, and `single` always uses foreground
+ssh. Windows has no tmux, so `auto` behaves like `single` there.
 
 ## Availability checks
 
