@@ -188,68 +188,6 @@ Press `S` to change the session mode and the `ssh`/`tmux` executables. Blank
 values look up the command in `PATH`; a path or `~/`/`$VAR` value is used
 directly. Values apply immediately and are saved to the config.
 
-## Development
-
-```bash
-make fmt
-make vet
-make test
-make cross
-```
-
-`make cross` builds Linux amd64, macOS arm64/amd64, and Windows amd64 binaries.
-
-## Releasing
-
-Merge `develop` into `main` with a merge commit, then run the release workflow
-manually from Woodpecker on `main`. The release workflow derives the next
-version from Conventional Commits since the last tag, pushes the tag, and
-publishes the cross-built archives and checksums to GitHub Releases. The first
-release is `v1.0.0`.
-
-The release step needs a Woodpecker secret named `github_token` with
-`Contents: Read and write` access. Create it as a repository secret, and enable
-the `manual` event; Woodpecker does not expose secrets to manual pipelines by
-default. Because the repository is private, a classic token needs the `repo`
-scope, and a fine-grained token must be granted access to this repository.
-
-A release is created when the history since the last tag contains a `fix:`,
-`feat:`, or breaking (`!`) commit. `docs:`, `ci:`, `test:`, `style:`, and
-`chore:` commits do not trigger a release. Use `feat(help):` or `fix(help):` for
-user-visible in-app help and legend changes.
-
-Local builds derive their version from `git describe`; use `make build` or
-`make run` if you want the version shown in-app.
-
-## Demo and screenshots
-
-`examples/demo/config.json` is a fictional config for exercising the UI without
-real hosts. Servers on ports 2201-2205 show as green; ports 2291-2295 show as
-red because nothing listens there.
-
-Start throwaway listeners either locally:
-
-```bash
-python3 examples/demo/listen.py 2201 2202 2203 2204 2205
-```
-
-or in an isolated container:
-
-```bash
-docker compose -f examples/demo/docker-compose.yml up
-```
-
-Then run against the demo config:
-
-```bash
-./bin/ssherif --config examples/demo/config.json
-```
-
-![Root view of the demo config](docs/screenshots/root.png)
-
-Stop the local script with `Ctrl+C` and the container with
-`docker compose -f examples/demo/docker-compose.yml down`.
-
 ## License
 
 SSHerif is licensed under the GNU General Public License v3.0. See
