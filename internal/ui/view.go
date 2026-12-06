@@ -668,6 +668,14 @@ func (m Model) browseHints() []hint {
 
 	up := hint{"↑↓", "move"}
 	open := hint{"enter", openVerb}
+	foreground := hint{"f", "foreground ssh"}
+	if openVerb == "connect" {
+		if m.sessionsManaged() {
+			open = hint{"enter", "connect tmux"}
+		} else {
+			open = hint{"enter", "foreground ssh"}
+		}
+	}
 	search := hint{"/", "search"}
 	tags := hint{"t", "tags"}
 	addConnection := hint{"a", "add connection"}
@@ -685,12 +693,20 @@ func (m Model) browseHints() []hint {
 	case w < 52:
 		return []hint{up, open, search}
 	case w < 80:
-		return []hint{up, open, search, tags, full}
+		hints := []hint{up, open, search, tags, full}
+		if m.sessionsManaged() && openVerb == "connect" {
+			hints = []hint{up, open, foreground, search, full}
+		}
+		return hints
 	default:
 		// Wide legend: grow with the terminal. Add connection and add group are
 		// kept together as a pair, and quit is always reserved so there is never
 		// a dead end.
-		priority := []hint{up, open, search, addConnection, addGroup, full, tags}
+		priority := []hint{up, open}
+		if m.sessionsManaged() && openVerb == "connect" {
+			priority = append(priority, foreground)
+		}
+		priority = append(priority, search, addConnection, addGroup, full, tags)
 		if m.sessionsManaged() {
 			priority = append(priority, sessions)
 		}

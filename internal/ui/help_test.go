@@ -37,6 +37,10 @@ func TestHelpManualCoversWorkflowsAndTmuxDetach(t *testing.T) {
 		"Never",
 		"ctrl+s",
 		"shift+tab",
+		"foreground ssh",
+		"normal ssh process",
+		"persistent session",
+		"bypassing tmux",
 		m.cfgPath,
 	} {
 		if !strings.Contains(plain, want) {

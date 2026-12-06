@@ -11,6 +11,8 @@ import (
 
 	"ssherif/internal/config"
 	"ssherif/internal/probe"
+	"ssherif/internal/session"
+	"ssherif/internal/ssh"
 )
 
 func testModel(t *testing.T) Model {
@@ -358,6 +360,43 @@ func TestEnterConnectsServer(t *testing.T) {
 	m = updated.(Model)
 	if m.errMsg == "" {
 		t.Fatal("enter did not attempt to connect")
+	}
+}
+
+func TestForegroundOpenBypassesTmux(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 80, 24
+	m.path = []string{"prod"}
+	m.cursor = 1
+	m.rebuildRows()
+	m.builder = &ssh.Builder{Binary: "/bin/ssh", SelfPath: "/bin/ssherif"}
+	m.sessions = session.NewManager("/bin/tmux", "test")
+	m.sessionMode = config.SessionModeTmux
+
+	updated, cmd := m.Update(press("f"))
+	m = updated.(Model)
+	if cmd == nil {
+		t.Fatal("foreground open did not start a command")
+	}
+	if !strings.Contains(m.notice, "tmux bypassed") {
+		t.Fatalf("foreground open notice = %q", m.notice)
+	}
+	if m.sessionChoice != nil {
+		t.Fatal("foreground open should not show the tmux reconnect picker")
+	}
+}
+
+func TestForegroundOpenIgnoresGroups(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 80, 24
+	m.builder = &ssh.Builder{Binary: "/bin/ssh", SelfPath: "/bin/ssherif"}
+	m.sessions = session.NewManager("/bin/tmux", "test")
+	m.sessionMode = config.SessionModeTmux
+
+	updated, cmd := m.Update(press("f"))
+	m = updated.(Model)
+	if cmd != nil || m.errMsg != "" {
+		t.Fatalf("foreground open on a group should be a no-op: cmd=%v err=%q", cmd, m.errMsg)
 	}
 }
 
