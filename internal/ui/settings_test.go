@@ -185,6 +185,6 @@ func TestSettingsSingleModeSkipsMissingTmuxWarning(t *testing.T) {
 		t.Fatalf("sessionMode = %q, want single", got.cfg.Settings.SessionMode)
 	}
 	if strings.Contains(strings.ToLower(got.errMsg), "tmux") {
-		t.Fatalf("errMsg = %q, should not warn about tmux in single mode", got.errMsg)
+		t.Fatalf("errMsg = %q, should not warn about tmux in foreground ssh mode", got.errMsg)
 	}
 }

@@ -195,6 +195,11 @@ func (m Model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.openSelection()
+	case key.Matches(msg, m.keys.ForegroundOpen):
+		// Force a foreground ssh, bypassing tmux even when it is available.
+		if row, ok := m.selectedRow(); ok && row.Kind == RowServer {
+			return m.connect(row.ServerID, true)
+		}
 	case key.Matches(msg, m.keys.Back):
 		if len(m.path) == 0 && msg.String() == "esc" {
 			return m.requestQuit()
@@ -247,7 +252,7 @@ func (m Model) openSelection() (tea.Model, tea.Cmd) {
 		m.rebuildRows()
 		return m, m.probeVisibleCmd(false)
 	case RowServer:
-		return m.connect(row.ServerID)
+		return m.connect(row.ServerID, false)
 	}
 	return m, nil
 }
@@ -285,7 +290,7 @@ func (m Model) withAvailablePassword(server config.Server) config.Server {
 	return server
 }
 
-func (m Model) connect(serverID string) (tea.Model, tea.Cmd) {
+func (m Model) connect(serverID string, forceForeground bool) (tea.Model, tea.Cmd) {
 	ref, ok := m.cfg.FindServerByID(serverID)
 	if !ok {
 		m.errMsg = "Server no longer exists in the config."
@@ -312,8 +317,12 @@ func (m Model) connect(serverID string) (tea.Model, tea.Cmd) {
 	}
 	name := ref.Server.DisplayName
 
-	if m.sessionMode != config.SessionModeTmux {
-		m.notice = fmt.Sprintf("Connecting to %s (single mode, no tmux). Type exit or Ctrl+D to end it.", name)
+	if forceForeground || m.sessionMode != config.SessionModeTmux {
+		if forceForeground {
+			m.notice = fmt.Sprintf("Connecting to %s with foreground ssh (tmux bypassed). Type exit or Ctrl+D to end it.", name)
+		} else {
+			m.notice = fmt.Sprintf("Connecting to %s (foreground ssh, no tmux). Type exit or Ctrl+D to end it.", name)
+		}
 		m.errMsg = ""
 		return m, titledProcess(cmd, "SSHerif · ssh · "+name, func(err error) tea.Msg {
 			return sshFinishedMsg{ServerID: serverID, DisplayName: name, Err: err}

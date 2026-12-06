@@ -13,6 +13,48 @@ import (
 	"ssherif/internal/session"
 )
 
+func TestBrowseLegendShowsNativeConnect(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 100, 24
+	m.path = []string{"prod"}
+	m.cursor = 1
+	m.rebuildRows()
+	m.sessions = session.NewManager("/bin/tmux", "test")
+	m.sessionMode = config.SessionModeTmux
+
+	found := false
+	for _, h := range m.browseHints() {
+		if h.key == "f" && h.desc == "foreground ssh" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("legend is missing the foreground ssh hint: %#v", m.browseHints())
+	}
+}
+
+func TestBrowseLegendShowsNativeConnectWithoutTmux(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 100, 24
+	m.path = []string{"prod"}
+	m.cursor = 1
+	m.rebuildRows()
+
+	found := false
+	for _, h := range m.browseHints() {
+		if h.key == "enter" && h.desc == "foreground ssh" {
+			found = true
+		}
+		if h.key == "f" {
+			t.Fatalf("without tmux there should be no separate foreground ssh key hint: %#v", m.browseHints())
+		}
+	}
+	if !found {
+		t.Fatalf("legend should label enter as foreground ssh: %#v", m.browseHints())
+	}
+}
+
 func TestRenderFillsTerminalHeight(t *testing.T) {
 	sizes := [][2]int{{40, 15}, {80, 24}, {120, 40}}
 	for _, size := range sizes {
