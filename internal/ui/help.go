@@ -139,7 +139,7 @@ func (m Model) helpSections() []helpSection {
 			title: "Files and data",
 			items: []helpItem{
 				ht("Config", m.cfgPath),
-				ht("CLI", "ssherif secret set|check|delete <ref> manages secrets from a shell."),
+				ht("CLI", "ssherif servers, groups, and sessions manage bookmarks and live connections from a shell; run ssherif help for details."),
 				hn("Passwords are stored in the OS keychain; the JSON config only holds references. Saved credentials (C) can be shared by many servers."),
 			},
 		},
