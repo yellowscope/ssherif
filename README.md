@@ -63,6 +63,68 @@ The config is created automatically on first run:
 Override it with `--config <path>` or `SSHERIF_CONFIG`. An example lives in
 [`examples/config.json`](examples/config.json).
 
+## Command line
+
+Connect without opening the TUI:
+
+```bash
+ssherif user@example.com
+ssherif -i ~/.ssh/id_ed25519 -p 2222 user@example.com
+ssherif --tmux user@example.com
+ssherif --foreground user@example.com
+```
+
+Connect options:
+
+- `-i`, `--identity` — private key file (`-i` is the OpenSSH private key, not the
+  `.pub` file).
+- `-p`, `--port` — SSH port.
+- `-l`, `--user` — username, overriding `user@host`.
+- `--save` — add the connection to the config if it is not already saved.
+  Existing bookmarks are never modified.
+- `--group A/B` — group path for `--save`; missing groups are created. Defaults
+  to `Saved`.
+- `--tmux` — use tmux when available, otherwise warn and fall back to foreground
+  ssh.
+- `--foreground` — always use foreground ssh.
+
+Manage saved servers and groups:
+
+```bash
+ssherif servers
+ssherif servers add --name "Web box" --group Production/Web -i ~/.ssh/id_ed25519 deploy@example.com
+ssherif servers connect web
+ssherif servers connect 1
+
+ssherif groups
+ssherif groups add Production/Web/EU --tags prod,eu
+```
+
+`servers` prints indexes, names, IDs, targets, and groups. `servers connect`
+accepts an index, server ID, or unique display name. Indexes are convenient but
+can change as the config is edited; IDs and names are stable references.
+Duplicate host/port/username entries are rejected.
+
+Group paths use `/` for nesting. Names are matched case-insensitively, and
+missing ancestors are created. `groups add` is idempotent and merges tags into an
+existing final group.
+
+Manage live tmux sessions:
+
+```bash
+ssherif sessions
+ssherif sessions attach 1
+ssherif sessions attach ssherif-web
+ssherif sessions attach web
+```
+
+Sessions ignore `settings.sessionMode`; they only require tmux. `sessions attach`
+accepts the row index, exact session name, or server ID (newest session). Use
+`Ctrl+]` to detach and keep the session running.
+
+`servers`, `groups`, `sessions`, `secret`, `help`, and `version` are reserved
+subcommands. To connect to a host with one of those names, use `user@host`.
+
 ## Keys
 
 | Key | Action |
