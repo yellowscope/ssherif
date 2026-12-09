@@ -33,6 +33,12 @@ func run(args []string, store credentials.Store) int {
 		switch args[0] {
 		case "secret":
 			return runSecret(args[1:], store)
+		case "servers":
+			return runServers(args[1:], store)
+		case "groups":
+			return runGroups(args[1:])
+		case "sessions":
+			return runSessions(args[1:])
 		case "help":
 			printUsage()
 			return 0
@@ -40,6 +46,18 @@ func run(args []string, store credentials.Store) int {
 			fmt.Println("SSHerif", version.Version)
 			return 0
 		}
+	}
+
+	if opts, handled, err := parseConnect(args); handled {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "ssherif:", err)
+			return 2
+		}
+		if opts.Help {
+			printUsage()
+			return 0
+		}
+		return runConnect(opts, store)
 	}
 
 	fs := flag.NewFlagSet("ssherif", flag.ContinueOnError)
@@ -92,12 +110,39 @@ func printUsage() {
 	fmt.Fprintf(os.Stdout, `SSHerif %s — SSH bookmark TUI
 
 Usage:
-  ssherif [--config path]
+  ssherif                       open the interactive TUI
+  ssherif [--config path]       open the TUI with a custom config
+  ssherif [options] [user@]host
+  ssherif servers [list]
+  ssherif servers add [options] [user@]host
+  ssherif servers connect <server> [--tmux|--foreground]
+  ssherif groups [list]
+  ssherif groups add <A/B/C> [--tags a,b]
+  ssherif sessions [list]
+  ssherif sessions attach <session-name|server-id|index>
   ssherif secret set <ref> [--stdin]
   ssherif secret check <ref>
   ssherif secret delete <ref>
   ssherif help
   ssherif version
+
+Connect options:
+  -i, --identity path   private key file
+  -p, --port port       SSH port
+  -l, --user user       username (overrides user@host)
+      --save            save the connection if it is not already saved
+      --group A/B       group path for --save (default: Saved)
+      --tmux            force tmux when available
+      --foreground      force foreground ssh
+
+Server add options:
+  -i, --identity path   private key file
+  -p, --port port       SSH port
+  -l, --user user       username
+      --name name       display name (default: host)
+      --group A/B       group path (default: top level)
+      --tags a,b        comma-separated tags
+      --description text
 
 Config path resolution:
   --config, then SSHERIF_CONFIG, then the OS user config directory.
