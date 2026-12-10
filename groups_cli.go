@@ -3,11 +3,50 @@ package main
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"text/tabwriter"
 
 	"ssherif/internal/config"
 )
+
+type groupListRow struct {
+	path     string
+	tags     string
+	servers  int
+	subgroup int
+}
+
+func collectGroupListRows(groups []config.Group) []groupListRow {
+	var rows []groupListRow
+	var walk func([]config.Group, []string)
+	walk = func(groups []config.Group, names []string) {
+		for _, group := range groups {
+			groupNames := append(append([]string(nil), names...), group.Name)
+			servers, subgroups := config.CountDescendants(group)
+			rows = append(rows, groupListRow{
+				path:     strings.Join(groupNames, "/"),
+				tags:     strings.Join(group.Tags, ", "),
+				servers:  servers,
+				subgroup: subgroups,
+			})
+			walk(group.Subgroups, groupNames)
+		}
+	}
+	walk(groups, nil)
+	return rows
+}
+
+func sortGroupListRows(rows []groupListRow) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		a := strings.ToLower(rows[i].path)
+		b := strings.ToLower(rows[j].path)
+		if a != b {
+			return a < b
+		}
+		return rows[i].path < rows[j].path
+	})
+}
 
 func runGroups(args []string) int {
 	if len(args) == 0 {
@@ -49,33 +88,12 @@ func groupsList(args []string) int {
 		return 1
 	}
 
-	type row struct {
-		path     string
-		tags     string
-		servers  int
-		subgroup int
-	}
-	var rows []row
-	var walk func([]config.Group, []string)
-	walk = func(groups []config.Group, names []string) {
-		for _, group := range groups {
-			groupNames := append(append([]string(nil), names...), group.Name)
-			servers, subgroups := config.CountDescendants(group)
-			rows = append(rows, row{
-				path:     strings.Join(groupNames, "/"),
-				tags:     strings.Join(group.Tags, ", "),
-				servers:  servers,
-				subgroup: subgroups,
-			})
-			walk(group.Subgroups, groupNames)
-		}
-	}
-	walk(cfg.Groups, nil)
-
+	rows := collectGroupListRows(cfg.Groups)
 	if len(rows) == 0 {
 		fmt.Fprintln(os.Stdout, "No groups.")
 		return 0
 	}
+	sortGroupListRows(rows)
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "PATH\tTAGS\tSERVERS\tSUBGROUPS")
