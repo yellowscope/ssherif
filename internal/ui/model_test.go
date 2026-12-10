@@ -583,7 +583,13 @@ func TestDeleteEmptyGroupConfirmOmitsCounts(t *testing.T) {
 	m := testModel(t)
 	m.cfg.Groups = append(m.cfg.Groups, config.Group{ID: "empty", Name: "Empty"})
 	m.rebuildRows()
-	m.cursor = len(m.rows) - 1 // Empty is last
+	m.cursor = 0
+	for i, row := range m.rows {
+		if row.Kind == RowGroup && row.GroupID == "empty" {
+			m.cursor = i
+			break
+		}
+	}
 
 	updated, _ := m.openDeleteConfirm()
 	m = updated.(Model)

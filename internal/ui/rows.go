@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -80,7 +81,7 @@ func (m Model) hierarchicalRows() []Row {
 	group := m.currentGroup()
 	var rows []Row
 	if group == nil {
-		for _, g := range m.cfg.Groups {
+		for _, g := range sortedGroups(m.cfg.Groups) {
 			rows = append(rows, Row{
 				Kind:      RowGroup,
 				GroupID:   g.ID,
@@ -88,7 +89,7 @@ func (m Model) hierarchicalRows() []Row {
 				Label:     g.Name,
 			})
 		}
-		for _, s := range m.cfg.Servers {
+		for _, s := range sortedServers(m.cfg.Servers) {
 			rows = append(rows, Row{
 				Kind:     RowServer,
 				ServerID: s.ID,
@@ -97,7 +98,7 @@ func (m Model) hierarchicalRows() []Row {
 		}
 		return rows
 	}
-	for _, g := range group.Subgroups {
+	for _, g := range sortedGroups(group.Subgroups) {
 		rows = append(rows, Row{
 			Kind:      RowGroup,
 			GroupID:   g.ID,
@@ -105,7 +106,7 @@ func (m Model) hierarchicalRows() []Row {
 			Label:     g.Name,
 		})
 	}
-	for _, s := range group.Servers {
+	for _, s := range sortedServers(group.Servers) {
 		rows = append(rows, Row{
 			Kind:      RowServer,
 			ServerID:  s.ID,
@@ -116,9 +117,49 @@ func (m Model) hierarchicalRows() []Row {
 	return rows
 }
 
+func sortedGroups(groups []config.Group) []config.Group {
+	out := append([]config.Group(nil), groups...)
+	sort.SliceStable(out, func(i, j int) bool {
+		a := strings.ToLower(strings.TrimSpace(out[i].Name))
+		b := strings.ToLower(strings.TrimSpace(out[j].Name))
+		if a != b {
+			return a < b
+		}
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+func sortedServers(servers []config.Server) []config.Server {
+	out := append([]config.Server(nil), servers...)
+	sort.SliceStable(out, func(i, j int) bool {
+		a := strings.ToLower(serverDisplayName(out[i]))
+		b := strings.ToLower(serverDisplayName(out[j]))
+		if a != b {
+			return a < b
+		}
+		if out[i].DisplayName != out[j].DisplayName {
+			return out[i].DisplayName < out[j].DisplayName
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+func serverDisplayName(server config.Server) string {
+	name := strings.TrimSpace(server.DisplayName)
+	if name != "" {
+		return name
+	}
+	return strings.TrimSpace(server.Host)
+}
+
 func (m Model) filteredRows() []Row {
 	var rows []Row
-	for _, ref := range m.cfg.AllServers() {
+	for _, ref := range m.cfg.AllServersSorted() {
 		if !m.matchesQuery(ref) || !m.matchesTags(ref) {
 			continue
 		}
@@ -259,7 +300,7 @@ func (m *Model) moveCursor(delta int) {
 func (m Model) visibleServers() []config.ServerRef {
 	if m.isFiltering() {
 		var out []config.ServerRef
-		for _, ref := range m.cfg.AllServers() {
+		for _, ref := range m.cfg.AllServersSorted() {
 			if m.matchesQuery(ref) && m.matchesTags(ref) {
 				out = append(out, ref)
 			}
@@ -269,14 +310,14 @@ func (m Model) visibleServers() []config.ServerRef {
 	group := m.currentGroup()
 	if group == nil {
 		out := make([]config.ServerRef, 0, len(m.cfg.Servers))
-		for _, s := range m.cfg.Servers {
+		for _, s := range sortedServers(m.cfg.Servers) {
 			out = append(out, config.ServerRef{Server: s})
 		}
 		return out
 	}
 	groupTags := m.cfg.GroupTagsAt(m.path)
 	out := make([]config.ServerRef, 0, len(group.Servers))
-	for _, s := range group.Servers {
+	for _, s := range sortedServers(group.Servers) {
 		out = append(out, config.ServerRef{
 			Server:     s,
 			Path:       append([]string(nil), m.path...),

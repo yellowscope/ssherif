@@ -53,7 +53,7 @@ func serversList(args []string) int {
 		fmt.Fprintln(os.Stderr, "ssherif:", err)
 		return 1
 	}
-	refs := cfg.AllServers()
+	refs := cfg.AllServersSorted()
 	if len(refs) == 0 {
 		fmt.Fprintln(os.Stdout, "No saved servers.")
 		return 0
@@ -246,7 +246,7 @@ func serversConnect(args []string, store credentials.Store) int {
 
 func resolveSavedServer(cfg *config.Config, arg string) (config.ServerRef, error) {
 	arg = strings.TrimSpace(arg)
-	refs := cfg.AllServers()
+	refs := cfg.AllServersSorted()
 	if index, err := strconv.Atoi(arg); err == nil {
 		if index < 1 || index > len(refs) {
 			return config.ServerRef{}, fmt.Errorf("server index %d is out of range (1-%d)", index, len(refs))

@@ -37,6 +37,26 @@ func TestGroupsAddCreatesAndMergesTags(t *testing.T) {
 	}
 }
 
+func TestGroupListRowsSortedByPath(t *testing.T) {
+	groups := []config.Group{
+		{ID: "z", Name: "zeta"},
+		{ID: "a", Name: "Alpha"},
+		{ID: "b", Name: "beta", Subgroups: []config.Group{{ID: "c", Name: "Child"}}},
+	}
+	rows := collectGroupListRows(groups)
+	sortGroupListRows(rows)
+
+	want := []string{"Alpha", "beta", "beta/Child", "zeta"}
+	if len(rows) != len(want) {
+		t.Fatalf("rows = %#v", rows)
+	}
+	for i := range want {
+		if rows[i].path != want[i] {
+			t.Fatalf("rows[%d] = %q, want %q", i, rows[i].path, want[i])
+		}
+	}
+}
+
 func TestGroupsAddRejectsEmptyPath(t *testing.T) {
 	path, _ := newTestConfig(t)
 	if code := groupsAdd([]string{"--config", path, " "}); code != 2 {

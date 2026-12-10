@@ -47,6 +47,25 @@ func TestResolveSavedServer(t *testing.T) {
 	}
 }
 
+func TestResolveSavedServerUsesSortedIndexes(t *testing.T) {
+	cfg := config.New()
+	cfg.Servers = []config.Server{
+		{ID: "z", DisplayName: "Zulu", Host: "z.example.com"},
+		{ID: "a", DisplayName: "Alpha", Host: "a.example.com"},
+	}
+	cfg.Groups = []config.Group{{
+		ID: "g", Name: "Group",
+		Servers: []config.Server{{ID: "m", DisplayName: "Mike", Host: "m.example.com"}},
+	}}
+
+	for index, want := range map[string]string{"1": "a", "2": "z", "3": "m"} {
+		ref, err := resolveSavedServer(cfg, index)
+		if err != nil || ref.Server.ID != want {
+			t.Fatalf("index %s = %#v err = %v, want %s", index, ref, err, want)
+		}
+	}
+}
+
 func TestServersAddSavesAndRejectsDuplicate(t *testing.T) {
 	path, _ := newTestConfig(t)
 	code := serversAdd([]string{
