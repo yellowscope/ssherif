@@ -90,6 +90,39 @@ func (c *Config) AllServers() []ServerRef {
 	return refs
 }
 
+// AllServersSorted returns every server ordered for display: group path first,
+// then display name, then ID. Comparisons are case-insensitive. The config
+// itself is not reordered.
+func (c *Config) AllServersSorted() []ServerRef {
+	refs := c.AllServers()
+	sort.SliceStable(refs, func(i, j int) bool {
+		a, b := refs[i], refs[j]
+		aPath := strings.ToLower(strings.Join(a.Breadcrumb, "/"))
+		bPath := strings.ToLower(strings.Join(b.Breadcrumb, "/"))
+		if aPath != bPath {
+			return aPath < bPath
+		}
+		aName := strings.ToLower(serverSortName(a.Server))
+		bName := strings.ToLower(serverSortName(b.Server))
+		if aName != bName {
+			return aName < bName
+		}
+		if a.Server.DisplayName != b.Server.DisplayName {
+			return a.Server.DisplayName < b.Server.DisplayName
+		}
+		return a.Server.ID < b.Server.ID
+	})
+	return refs
+}
+
+func serverSortName(server Server) string {
+	name := strings.TrimSpace(server.DisplayName)
+	if name != "" {
+		return name
+	}
+	return strings.TrimSpace(server.Host)
+}
+
 func (c *Config) FindServerByID(id string) (ServerRef, bool) {
 	for _, ref := range c.AllServers() {
 		if ref.Server.ID == id {

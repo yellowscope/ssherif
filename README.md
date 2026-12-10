@@ -100,14 +100,16 @@ ssherif groups
 ssherif groups add Production/Web/EU --tags prod,eu
 ```
 
-`servers` prints indexes, names, IDs, targets, and groups. `servers connect`
-accepts an index, server ID, or unique display name. Indexes are convenient but
-can change as the config is edited; IDs and names are stable references.
-Duplicate host/port/username entries are rejected.
+`servers` prints indexes, names, IDs, targets, and groups. Lists are shown
+alphabetically by group path and name; the config file keeps its original order.
+`servers connect` accepts an index, server ID, or unique display name. Indexes
+are convenient but can change as the config lists are reordered or edited; IDs
+and names are stable references. Duplicate host/port/username entries are
+rejected.
 
 Group paths use `/` for nesting. Names are matched case-insensitively, and
 missing ancestors are created. `groups add` is idempotent and merges tags into an
-existing final group.
+existing final group. Groups are listed alphabetically by full path.
 
 Manage live tmux sessions:
 
