@@ -124,8 +124,20 @@ Sessions ignore `settings.sessionMode`; they only require tmux. `sessions attach
 accepts the row index, exact session name, or server ID (newest session). Use
 `Ctrl+]` to detach and keep the session running.
 
-`servers`, `groups`, `sessions`, `secret`, `help`, and `version` are reserved
-subcommands. To connect to a host with one of those names, use `user@host`.
+Update to the latest release in place:
+
+```bash
+ssherif update
+```
+
+The command downloads the matching release asset, verifies its checksum, and
+replaces the running executable. `SSHERIF_REPO`, `SSHERIF_DOWNLOAD_BASE`, and
+`GITHUB_TOKEN` are supported for mirrors, private repositories, and API rate
+limits.
+
+`servers`, `groups`, `sessions`, `secret`, `update`, `help`, and `version` are
+reserved subcommands. To connect to a host with one of those names, use
+`user@host`.
 
 ## Keys
 
