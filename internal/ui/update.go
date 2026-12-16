@@ -19,6 +19,18 @@ import (
 )
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	if nextModel, ok := next.(Model); ok && nextModel.mode == ModeBrowse {
+		enteredBrowse := m.mode != ModeBrowse
+		pathChanged := !samePath(m.path, nextModel.path)
+		if enteredBrowse || pathChanged {
+			cmd = tea.Batch(cmd, nextModel.probeVisibleCmd(true))
+		}
+	}
+	return next, cmd
+}
+
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.BackgroundColorMsg:
 		m.applyTheme(msg.IsDark())
@@ -250,7 +262,7 @@ func (m Model) openSelection() (tea.Model, tea.Cmd) {
 		m.path = append([]string(nil), row.GroupPath...)
 		m.cursor = 0
 		m.rebuildRows()
-		return m, m.probeVisibleCmd(false)
+		return m, nil
 	case RowServer:
 		return m.connect(row.ServerID, false)
 	}
@@ -270,7 +282,7 @@ func (m Model) goUp() (tea.Model, tea.Cmd) {
 			break
 		}
 	}
-	return m, m.probeVisibleCmd(false)
+	return m, nil
 }
 
 // withAvailablePassword drops a keychain reference when no secret is stored,
