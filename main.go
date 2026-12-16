@@ -39,6 +39,8 @@ func run(args []string, store credentials.Store) int {
 			return runGroups(args[1:])
 		case "sessions":
 			return runSessions(args[1:])
+		case "update":
+			return runUpdate(args[1:])
 		case "help":
 			printUsage()
 			return 0
@@ -123,6 +125,7 @@ Usage:
   ssherif secret set <ref> [--stdin]
   ssherif secret check <ref>
   ssherif secret delete <ref>
+  ssherif update
   ssherif help
   ssherif version
 

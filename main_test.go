@@ -7,6 +7,7 @@ func TestReservedSubcommandDispatch(t *testing.T) {
 		{"servers", "--help"},
 		{"groups", "--help"},
 		{"sessions", "--help"},
+		{"update", "--help"},
 		{"help"},
 	} {
 		if code := run(args, nil); code != 0 {
