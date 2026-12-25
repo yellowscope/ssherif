@@ -217,9 +217,29 @@ func Load(path string) (*Config, bool, error) {
 		return cfg, true, nil
 	}
 
+	cfg, changed, err := parse(data)
+	if err != nil {
+		return nil, false, fmt.Errorf("%w (%s)", err, path)
+	}
+	if changed {
+		if err := cfg.Save(path); err != nil {
+			return nil, false, err
+		}
+	}
+	return cfg, false, nil
+}
+
+// Parse decodes, normalizes, and validates config JSON without reading or
+// writing any files.
+func Parse(data []byte) (*Config, error) {
+	cfg, _, err := parse(data)
+	return cfg, err
+}
+
+func parse(data []byte) (*Config, bool, error) {
 	var cfg Config
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return nil, false, fmt.Errorf("parse config %s: %w", path, err)
+		return nil, false, fmt.Errorf("parse config: %w", err)
 	}
 	changed, err := cfg.Normalize()
 	if err != nil {
@@ -228,24 +248,33 @@ func Load(path string) (*Config, bool, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, false, fmt.Errorf("validate config: %w", err)
 	}
-	if changed {
-		if err := cfg.Save(path); err != nil {
-			return nil, false, err
-		}
+	return &cfg, changed, nil
+}
+
+// Encode renders the config in the canonical on-disk JSON format.
+func Encode(c *Config) ([]byte, error) {
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("encode config: %w", err)
 	}
-	return &cfg, false, nil
+	return append(data, '\n'), nil
 }
 
 func (c *Config) Save(path string) error {
-	data, err := json.MarshalIndent(c, "", "  ")
+	data, err := Encode(c)
 	if err != nil {
-		return fmt.Errorf("encode config: %w", err)
+		return err
 	}
-	data = append(data, '\n')
 	if err := writeFileAtomic(path, data); err != nil {
 		return fmt.Errorf("save config: %w", err)
 	}
 	return nil
+}
+
+// WriteAtomic writes data to path with the same permissions and atomic replace
+// semantics used for config saves.
+func WriteAtomic(path string, data []byte) error {
+	return writeFileAtomic(path, data)
 }
 
 func writeFileAtomic(path string, data []byte) error {

@@ -124,6 +124,44 @@ Sessions ignore `settings.sessionMode`; they only require tmux. `sessions attach
 accepts the row index, exact session name, or server ID (newest session). Use
 `Ctrl+]` to detach and keep the session running.
 
+Back up, export, and import the config:
+
+```bash
+ssherif config backup
+ssherif config backups
+ssherif config revert
+ssherif config revert config-20261224-153045.123456789.json
+
+ssherif config export backup.json
+ssherif config export > backup.json
+ssherif config import backup.json
+ssherif config import --settings shared.json
+ssherif config import --replace backup.json
+cat backup.json | ssherif config import -
+```
+
+`config backup` creates a timestamped copy of the raw config before you make
+risky manual edits. Backups live in a `backups` folder next to the active config
+file (usually `~/.config/ssherif/backups/`), and the newest 10 are kept.
+
+`config backups` lists them newest first, and `config revert` restores the newest
+one. Pass a filename from the list to restore a specific backup. Reverting does
+not create another backup; the selected backup file stays on disk.
+
+`config export` writes settings, credential definitions, servers, and groups as
+JSON, either to a file or to stdout when no file (or `-`) is given. `config
+import` reads a file or stdin and merges it into the current config by default:
+servers with the same host, port, and username are skipped, matching groups are
+merged, and local settings stay unchanged unless `--settings` is passed. Use
+`--replace` to overwrite the current config completely. Every import into an
+existing config first saves a dated backup automatically; if the import is
+invalid, the config is left untouched.
+
+Passwords are stored in the OS keychain and are never included in exports or
+backups. Exports and backups only contain password references. After importing,
+missing keychain entries are reported with the `ssherif secret set <ref>` command
+needed to set them. Use `ssherif config help` for the full command reference.
+
 Update to the latest release in place:
 
 ```bash
@@ -135,9 +173,9 @@ replaces the running executable. `SSHERIF_REPO`, `SSHERIF_DOWNLOAD_BASE`, and
 `GITHUB_TOKEN` are supported for mirrors, private repositories, and API rate
 limits.
 
-`servers`, `groups`, `sessions`, `secret`, `update`, `help`, and `version` are
-reserved subcommands. To connect to a host with one of those names, use
-`user@host`.
+`servers`, `groups`, `sessions`, `secret`, `config`, `update`, `help`, and
+`version` are reserved subcommands. To connect to a host with one of those names,
+use `user@host`.
 
 ## Keys
 
