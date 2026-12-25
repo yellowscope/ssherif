@@ -124,6 +124,44 @@ Sessions ignore `settings.sessionMode`; they only require tmux. `sessions attach
 accepts the row index, exact session name, or server ID (newest session). Use
 `Ctrl+]` to detach and keep the session running.
 
+Back up, export, and import the config:
+
+```bash
+ssherif config backup
+ssherif config backups
+ssherif config revert
+ssherif config revert config-20261224-153045.123456789.json
+
+ssherif config export backup.json
+ssherif config export > backup.json
+ssherif config import backup.json
+ssherif config import --settings shared.json
+ssherif config import --replace backup.json
+cat backup.json | ssherif config import -
+```
+
+`config backup` creates a timestamped copy of the raw config before you make
+risky manual edits. Backups live in a `backups` folder next to the active config
+file (usually `~/.config/ssherif/backups/`), and the newest 10 are kept.
+
+`config backups` lists them newest first, and `config revert` restores the newest
+one. Pass a filename from the list to restore a specific backup. Reverting does
+not create another backup; the selected backup file stays on disk.
+
+`config export` writes settings, credential definitions, servers, and groups as
+JSON, either to a file or to stdout when no file (or `-`) is given. `config
+import` reads a file or stdin and merges it into the current config by default:
+servers with the same host, port, and username are skipped, matching groups are
+merged, and local settings stay unchanged unless `--settings` is passed. Use
+`--replace` to overwrite the current config completely. Every import into an
+existing config first saves a dated backup automatically; if the import is
+invalid, the config is left untouched.
+
+Passwords are stored in the OS keychain and are never included in exports or
+backups. Exports and backups only contain password references. After importing,
+missing keychain entries are reported with the `ssherif secret set <ref>` command
+needed to set them. Use `ssherif config help` for the full command reference.
+
 Update to the latest release in place:
 
 ```bash
@@ -135,33 +173,45 @@ replaces the running executable. `SSHERIF_REPO`, `SSHERIF_DOWNLOAD_BASE`, and
 `GITHUB_TOKEN` are supported for mirrors, private repositories, and API rate
 limits.
 
-`servers`, `groups`, `sessions`, `secret`, `update`, `help`, and `version` are
-reserved subcommands. To connect to a host with one of those names, use
-`user@host`.
+`servers`, `groups`, `sessions`, `secret`, `config`, `update`, `help`, and
+`version` are reserved subcommands. To connect to a host with one of those names,
+use `user@host`.
 
 ## Keys
 
+Action shortcuts require `Ctrl` by default so accidentally typing in the list
+does not open a mode. Instead, just start typing in the branch list to search:
+the first printable character opens search pre-filled with that character, and
+arrows/`PgUp`/`PgDn` move the cursor. `Ctrl+W` or `/` opens an empty search.
+
+To use the older single-letter shortcuts, choose **Single keys** under **Key
+style** in Settings or set `settings.keyStyle` to `"single"` in the config; in
+that mode letters remain actions and `j`/`k`/`h`/`l` still navigate. Typing to
+search is controlled separately by **Type to search** / `settings.typeToSearch`
+(`"auto"` enables it for Ctrl shortcuts and disables it for Single keys;
+`"on"` and `"off"` override that).
+
 | Key | Action |
 | --- | --- |
-| `↑` / `k`, `↓` / `j` | Move |
+| `↑` / `k`, `↓` / `j` | Move (`k`/`j` only when type-to-search is off or Single keys) |
 | `PgUp` / `PgDn` | Move one page |
 | `Enter` | Open group or connect |
-| `f` | Connect with foreground ssh, bypassing tmux |
+| `Ctrl+F` | Connect with foreground ssh, bypassing tmux |
 | `→` / `l` | Open group (servers need `Enter`) |
-| `←` / `h` / `Backspace` | Go up |
-| `/` | Search all servers |
-| `t` | Filter by tags |
-| `a` / `g` | Add server / group |
-| `i` | Import hosts from `~/.ssh` |
-| `e` / `d` | Edit / delete |
-| `p` | Set or rotate a password in the keychain |
-| `C` | Manage saved credentials |
-| `r` / `R` | Refresh status / reload config |
-| `s` | Live sessions: attach, kill, refresh |
-| `S` | Settings: session mode and SSH/tmux executables |
+| `←` / `h` / `Backspace` | Go up (`h` is navigation only when type-to-search is off or Single keys) |
+| Type / `Ctrl+W` / `/` | Search all servers; typing in browse starts with that text |
+| `Ctrl+T` | Filter by tags |
+| `Ctrl+A` / `Ctrl+G` | Add server / group |
+| `Ctrl+U` | Import hosts from `~/.ssh` |
+| `Ctrl+E` / `Ctrl+D` | Edit / delete |
+| `Ctrl+P` | Set or rotate a password in the keychain |
+| `Ctrl+K` | Manage saved credentials |
+| `Ctrl+R` / `Ctrl+L` | Refresh status / reload config |
+| `Ctrl+O` | Live sessions: attach, kill, refresh |
+| `Ctrl+S` | Settings: key style, session mode, and SSH/tmux executables |
 | `Ctrl+]` | Detach a live session (keeps it running) |
-| `?` | Manual and key reference |
-| `q` / `Ctrl+C` | Quit |
+| `F1` | Manual and key reference |
+| `Ctrl+Q` / `Ctrl+C` | Quit |
 | Mouse click / wheel | Select or open a row / scroll lists |
 
 Dialogs use `↑`/`↓` (or `j`/`k`) and `Enter`, with `Esc` to cancel. Hold `Shift`
@@ -169,10 +219,12 @@ while dragging to use your terminal's native text selection.
 
 ## Browsing and searching
 
-`Enter` opens a group or connects to a server. Press `f` to connect with
-foreground ssh when you want to bypass tmux for one connection. Press `/` to
-search the whole tree and `t` to filter by tags. Search matches display name,
-host, username, description, tags, group names, group tags, and saved credential
+`Enter` opens a group or connects to a server. Press `Ctrl+F` to connect with
+foreground ssh when you want to bypass tmux for one connection. Start typing to
+search the whole tree (or press `Ctrl+W`/`/` for an empty search), and use
+`Ctrl+T` to filter by tags. While searching, arrows or `Ctrl+P`/`Ctrl+N` move
+the selection and `Esc` clears the search. Search matches display name, host,
+username, description, tags, group names, group tags, and saved credential
 names.
 
 Group tags are inherited by every server beneath them. Prefix a search with `#`
@@ -181,10 +233,11 @@ to match tags only, e.g. `#prod web` finds servers tagged with both `prod` and
 
 ## Managing servers
 
-Press `a` to add a server; the **Group** field defaults to where you are, and
-`Enter` lets you pick the top level or another group. Create groups with `g`.
+Press `Ctrl+A` to add a server; the **Group** field defaults to where you are,
+and `Enter` lets you pick the top level or another group. Create groups with
+`Ctrl+G`.
 
-To move a server, press `e`, change its **Group**, and save with `Ctrl+S`. If you
+To move a server, press `Ctrl+E`, change its **Group**, and save with `Ctrl+S`. If you
 leave a form with unsaved changes, SSHerif asks whether to save, keep editing, or
 discard. PgUp/PgDn and mouse work throughout.
 
@@ -198,7 +251,7 @@ space:
 - **Key file** — offer only the chosen key (`-i` with `IdentitiesOnly=yes`).
   Load passphrase-protected keys into `ssh-agent`.
 - **Password** — the login password is stored in the OS keychain. Leave it
-  blank to have ssh prompt at login; set it later with `p`.
+  blank to have ssh prompt at login; set it later with `Ctrl+P`.
 - **Key + password** — try the key first, then the keychain password.
 - **Saved credential** — use a named username/password pair from the credential
   store.
@@ -212,25 +265,25 @@ complete, or press `Ctrl+O` to pick from keys in `~/.ssh`.
 
 ## Saved credentials
 
-Press `C` to manage reusable named username/password pairs:
+Press `Ctrl+K` to manage reusable named username/password pairs:
 
-- `a` — add a credential
-- `e` / `Enter` — edit its name or username
-- `p` — rotate its password
-- `d` — delete it (only when no server uses it)
+- `Ctrl+A` — add a credential
+- `Ctrl+E` / `Enter` — edit its name or username
+- `Ctrl+P` — rotate its password
+- `Ctrl+D` — delete it (only when no server uses it)
 
 Pick one in the server form via the **Credential** field; the picker can also
-create a new one with `n`. A credential's username always wins over the server's
-Username field.
+create a new one with `Ctrl+N`. A credential's username always wins over the
+server's Username field.
 
 ## Importing hosts
 
-Press `i` to scan local OpenSSH files. SSHerif reads plaintext entries from
+Press `Ctrl+U` to scan local OpenSSH files. SSHerif reads plaintext entries from
 `~/.ssh/known_hosts` (hashed entries are skipped) and each `Host` alias plus its
 `HostName`, `User`, and `Port` from `~/.ssh/config`.
 
-Search by typing, move with `↑`/`↓`, toggle with `space`, import with `Enter`,
-and cancel with `Esc`. Hosts with the same host and port are skipped. Imports go
+Press `Ctrl+W` to filter, move with `↑`/`↓`, toggle with `space`, import with
+`Enter`, and cancel with `Esc`. Hosts with the same host and port are skipped. Imports go
 into the open group, or an `Imported` group at the top level.
 
 ## Why use tmux?
@@ -269,11 +322,12 @@ alone).
 - Connecting runs SSH inside a tmux session and attaches the TUI to it.
 - `Ctrl+]` detaches and returns to SSHerif while the connection keeps running.
 - Type `exit` or `Ctrl+D` in the remote shell to end the connection.
-- Press `s` to attach to, kill (`x`), or refresh (`r`) live sessions.
+- Press `Ctrl+O` to attach to, kill (`Ctrl+X`), or refresh (`Ctrl+R`) live
+  sessions. In the session picker, `Ctrl+N` starts a new session.
 - Connecting to a server that already has sessions lets you pick one.
 - Quitting asks whether to keep sessions running or kill them.
 
-Set `settings.sessionMode` in the Settings screen (`S`) or config: `auto` uses
+Set `settings.sessionMode` in the Settings screen (`Ctrl+S`) or config: `auto` uses
 tmux when available, `tmux` requires it, and `single` always uses foreground
 ssh. Windows has no tmux, so `auto` behaves like `single` there.
 
@@ -281,7 +335,7 @@ ssh. Windows has no tmux, so `auto` behaves like `single` there.
 
 The status dot comes from a lightweight TCP dial to `host:port`, with
 configurable timeout and concurrency. It does not follow `~/.ssh/config` aliases
-or proxies yet, so use real hostnames for accurate status. Press `r` to refresh.
+or proxies yet, so use real hostnames for accurate status. Press `Ctrl+R` to refresh.
 
 - `●` green: reachable
 - `●` red: unreachable
@@ -290,9 +344,10 @@ or proxies yet, so use real hostnames for accurate status. Press `r` to refresh.
 
 ## Settings
 
-Press `S` to change the session mode and the `ssh`/`tmux` executables. Blank
-values look up the command in `PATH`; a path or `~/`/`$VAR` value is used
-directly. Values apply immediately and are saved to the config.
+Press `Ctrl+S` to change the key style, type to search, session mode, and the
+`ssh`/`tmux` executables. Blank values look up the command in `PATH`; a path or
+`~/`/`$VAR` value is used directly. Values apply immediately and are saved to
+the config.
 
 ## License
 

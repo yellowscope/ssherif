@@ -6,6 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"ssherif/internal/config"
 )
 
 func TestHelpManualCoversWorkflowsAndTmuxDetach(t *testing.T) {
@@ -125,5 +127,44 @@ func TestHelpUpdateScrollsAndCloses(t *testing.T) {
 	updated, _ = m.updateHelp(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if got := updated.(Model).mode; got != ModeBrowse {
 		t.Fatalf("esc left mode %v, want browse", got)
+	}
+}
+
+func TestHelpManualUsesActiveKeyStyle(t *testing.T) {
+	m := testModel(t)
+	findKey := func(descPrefix string) string {
+		for _, section := range m.helpSections() {
+			for _, item := range section.items {
+				if item.kind == helpKey && strings.HasPrefix(item.desc, descPrefix) {
+					return item.key
+				}
+			}
+		}
+		t.Fatalf("help item %q not found", descPrefix)
+		return ""
+	}
+
+	if got := findKey("Search names"); got != "ctrl+w" {
+		t.Fatalf("Ctrl style search key = %q, want ctrl+w", got)
+	}
+	if got := findKey("Add a server"); got != "ctrl+a" {
+		t.Fatalf("Ctrl style add-server key = %q, want ctrl+a", got)
+	}
+	if got := findKey("Move the cursor"); got != "↑↓" {
+		t.Fatalf("type-to-search move key = %q, want ↑↓", got)
+	}
+
+	m.cfg.Settings.TypeToSearch = config.TypeToSearchOff
+	if got := findKey("Move the cursor"); got != "↑↓/jk" {
+		t.Fatalf("move key with type-to-search off = %q, want ↑↓/jk", got)
+	}
+
+	m.keys = KeyMapForStyle(config.KeyStyleSingle)
+	m.cfg.Settings.KeyStyle = config.KeyStyleSingle
+	if got := findKey("Search names"); got != "/" {
+		t.Fatalf("single style search key = %q, want /", got)
+	}
+	if got := findKey("Add a server"); got != "a" {
+		t.Fatalf("single style add-server key = %q, want a", got)
 	}
 }

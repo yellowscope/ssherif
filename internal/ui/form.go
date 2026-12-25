@@ -48,6 +48,8 @@ const (
 	settingsFieldSSH = iota
 	settingsFieldTmux
 	settingsFieldSessions
+	settingsFieldKeyStyle
+	settingsFieldTypeToSearch
 )
 
 // sessionModeValues maps the Settings select to the config sessionMode strings.
@@ -74,6 +76,55 @@ func sessionModeAt(value int) string {
 		return config.SessionModeAuto
 	}
 	return sessionModeValues[value]
+}
+
+// keyStyleValues maps the Settings select to the config keyStyle strings.
+var keyStyleValues = []string{
+	config.KeyStyleCtrl,
+	config.KeyStyleSingle,
+}
+
+var keyStyleLabels = []string{"Ctrl shortcuts", "Single keys"}
+
+func keyStyleValue(style string) int {
+	for i, value := range keyStyleValues {
+		if value == style {
+			return i
+		}
+	}
+	return 0
+}
+
+func keyStyleAt(value int) string {
+	if value < 0 || value >= len(keyStyleValues) {
+		return config.DefaultKeyStyle
+	}
+	return keyStyleValues[value]
+}
+
+// typeToSearchValues maps the Settings select to the config typeToSearch strings.
+var typeToSearchValues = []string{
+	config.TypeToSearchAuto,
+	config.TypeToSearchOn,
+	config.TypeToSearchOff,
+}
+
+var typeToSearchLabels = []string{"Auto", "On", "Off"}
+
+func typeToSearchValue(mode string) int {
+	for i, value := range typeToSearchValues {
+		if value == mode {
+			return i
+		}
+	}
+	return 0
+}
+
+func typeToSearchAt(value int) string {
+	if value < 0 || value >= len(typeToSearchValues) {
+		return config.DefaultTypeToSearch
+	}
+	return typeToSearchValues[value]
 }
 
 type fieldKind int
@@ -421,8 +472,12 @@ func newSettingsForm(cfg *config.Config, width int) *Form {
 		tmux.SetValue(strings.TrimSpace(cfg.Settings.TmuxBinary))
 	}
 	sessionValue := 0
+	keyStyleIdx := 0
+	typeToSearchIdx := 0
 	if cfg != nil {
 		sessionValue = sessionModeValue(cfg.Settings.SessionMode)
+		keyStyleIdx = keyStyleValue(cfg.Settings.KeyStyle)
+		typeToSearchIdx = typeToSearchValue(cfg.Settings.TypeToSearch)
 	}
 	f.Fields = append(f.Fields,
 		formField{Label: "SSH binary", Input: ssh},
@@ -433,12 +488,24 @@ func newSettingsForm(cfg *config.Config, width int) *Form {
 			Options: sessionModeLabels,
 			Value:   sessionValue,
 		},
+		formField{
+			Label:   "Key style",
+			Kind:    fieldSelect,
+			Options: keyStyleLabels,
+			Value:   keyStyleIdx,
+		},
+		formField{
+			Label:   "Type to search",
+			Kind:    fieldSelect,
+			Options: typeToSearchLabels,
+			Value:   typeToSearchIdx,
+		},
 	)
 	return f
 }
 
 // formLabelWidth is the fixed label column used by the inline field layout.
-const formLabelWidth = 13
+const formLabelWidth = 14
 
 func fieldWidth(label string, width int) int {
 	if width <= 0 {

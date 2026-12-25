@@ -131,7 +131,7 @@ func TestImportHostsFilter(t *testing.T) {
 	}
 }
 
-func TestHostPickerSlashSearchBySlash(t *testing.T) {
+func TestHostPickerSearchUsesSearchKey(t *testing.T) {
 	writeKnownHosts(t, "alpha.example.com", "beta.example.com")
 
 	m := testModel(t)
@@ -141,7 +141,7 @@ func TestHostPickerSlashSearchBySlash(t *testing.T) {
 		t.Fatal("host filter should not be active until / is pressed")
 	}
 
-	updated, _ = m.updateHostPicker(tea.KeyPressMsg{Code: '/', Text: "/"})
+	updated, _ = m.updateHostPicker(press("ctrl+w"))
 	m = updated.(Model)
 	if !m.hostFiltering {
 		t.Fatal("/ did not start host search")

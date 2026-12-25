@@ -1,6 +1,10 @@
 package ui
 
-import "charm.land/bubbles/v2/key"
+import (
+	"charm.land/bubbles/v2/key"
+
+	"ssherif/internal/config"
+)
 
 type KeyMap struct {
 	Up             key.Binding
@@ -24,39 +28,62 @@ type KeyMap struct {
 	Help           key.Binding
 	Quit           key.Binding
 
-	Save       key.Binding
-	Cancel     key.Binding
+	New    key.Binding
+	Kill   key.Binding
+	Clear  key.Binding
+	Save   key.Binding
+	Cancel key.Binding
+
 	NextField  key.Binding
 	PrevField  key.Binding
 	AuthPrev   key.Binding
 	AuthNext   key.Binding
 	Toggle     key.Binding
-	Clear      key.Binding
 	BrowseKeys key.Binding
 }
 
 func DefaultKeyMap() KeyMap {
+	return KeyMapForStyle(config.DefaultKeyStyle)
+}
+
+// KeyMapForStyle builds the key bindings for the configured key style. In the
+// Ctrl style, action shortcuts require Ctrl while navigation and text input
+// stay unmodified. Unknown styles fall back to the default Ctrl style.
+func KeyMapForStyle(style string) KeyMap {
+	if style != config.KeyStyleSingle {
+		style = config.KeyStyleCtrl
+	}
+	action := func(single, ctrl []string, singleHelp, ctrlHelp, desc string) key.Binding {
+		if style == config.KeyStyleSingle {
+			return key.NewBinding(key.WithKeys(single...), key.WithHelp(singleHelp, desc))
+		}
+		return key.NewBinding(key.WithKeys(ctrl...), key.WithHelp(ctrlHelp, desc))
+	}
+
 	return KeyMap{
 		Up:             key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "move up")),
 		Down:           key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "move down")),
 		Open:           key.NewBinding(key.WithKeys("enter", "right", "l"), key.WithHelp("enter", "open/connect")),
-		ForegroundOpen: key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "foreground ssh")),
+		ForegroundOpen: action([]string{"f"}, []string{"ctrl+f"}, "f", "ctrl+f", "foreground ssh"),
 		Back:           key.NewBinding(key.WithKeys("left", "h", "backspace", "esc"), key.WithHelp("←/h", "go up")),
-		Search:         key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search")),
-		Tags:           key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "tags")),
-		AddServer:      key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add server")),
-		AddGroup:       key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "add group")),
-		ImportHosts:    key.NewBinding(key.WithKeys("i"), key.WithHelp("i", "import hosts")),
-		Edit:           key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit")),
-		Delete:         key.NewBinding(key.WithKeys("d", "delete"), key.WithHelp("d/del", "delete")),
-		Password:       key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "set password")),
-		Credentials:    key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "credentials")),
-		Refresh:        key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh status")),
-		Reload:         key.NewBinding(key.WithKeys("R"), key.WithHelp("R", "reload config")),
-		Sessions:       key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "sessions")),
-		Settings:       key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "settings")),
-		Help:           key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
-		Quit:           key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
+		Search:         action([]string{"/"}, []string{"ctrl+w", "/"}, "/", "ctrl+w", "search"),
+		Tags:           action([]string{"t"}, []string{"ctrl+t"}, "t", "ctrl+t", "tags"),
+		AddServer:      action([]string{"a"}, []string{"ctrl+a"}, "a", "ctrl+a", "add server"),
+		AddGroup:       action([]string{"g"}, []string{"ctrl+g"}, "g", "ctrl+g", "add group"),
+		ImportHosts:    action([]string{"i"}, []string{"ctrl+u"}, "i", "ctrl+u", "import hosts"),
+		Edit:           action([]string{"e"}, []string{"ctrl+e"}, "e", "ctrl+e", "edit"),
+		Delete:         action([]string{"d", "delete"}, []string{"ctrl+d", "delete"}, "d/del", "ctrl+d/del", "delete"),
+		Password:       action([]string{"p"}, []string{"ctrl+p"}, "p", "ctrl+p", "set password"),
+		Credentials:    action([]string{"C"}, []string{"ctrl+k"}, "C", "ctrl+k", "credentials"),
+		Refresh:        action([]string{"r"}, []string{"ctrl+r"}, "r", "ctrl+r", "refresh status"),
+		Reload:         action([]string{"R"}, []string{"ctrl+l"}, "R", "ctrl+l", "reload config"),
+		Sessions:       action([]string{"s"}, []string{"ctrl+o"}, "s", "ctrl+o", "sessions"),
+		Settings:       action([]string{"S"}, []string{"ctrl+s"}, "S", "ctrl+s", "settings"),
+		Help:           action([]string{"?"}, []string{"f1"}, "?", "F1", "help"),
+		Quit:           action([]string{"q", "ctrl+c"}, []string{"ctrl+q", "ctrl+c"}, "q", "ctrl+q", "quit"),
+		New:            action([]string{"n"}, []string{"ctrl+n"}, "n", "ctrl+n", "new"),
+		Kill:           action([]string{"x", "d"}, []string{"ctrl+x"}, "x", "ctrl+x", "kill"),
+		Clear:          action([]string{"c"}, []string{"ctrl+x"}, "c", "ctrl+x", "clear tags"),
 		Save:           key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "save")),
 		Cancel:         key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
 		NextField:      key.NewBinding(key.WithKeys("tab", "enter", "down"), key.WithHelp("tab", "next field")),
@@ -64,7 +91,6 @@ func DefaultKeyMap() KeyMap {
 		AuthPrev:       key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("←/→", "change auth")),
 		AuthNext:       key.NewBinding(key.WithKeys("right", "l", "space"), key.WithHelp("←/→", "change auth")),
 		Toggle:         key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "toggle")),
-		Clear:          key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "clear tags")),
 		BrowseKeys:     key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "browse keys")),
 	}
 }

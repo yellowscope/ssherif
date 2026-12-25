@@ -494,3 +494,102 @@ func TestRootServerOperations(t *testing.T) {
 		t.Fatalf("root servers after remove = %#v", cfg.Servers)
 	}
 }
+
+func TestKeyStyleSettingsDefaultsAndValidation(t *testing.T) {
+	cfg := New()
+	if DefaultKeyStyle != KeyStyleCtrl {
+		t.Fatalf("DefaultKeyStyle = %q, want %q", DefaultKeyStyle, KeyStyleCtrl)
+	}
+	if cfg.Settings.KeyStyle != DefaultKeyStyle {
+		t.Fatalf("keyStyle = %q, want default %q", cfg.Settings.KeyStyle, DefaultKeyStyle)
+	}
+
+	cfg = &Config{}
+	if _, err := cfg.Normalize(); err != nil {
+		t.Fatalf("Normalize: %v", err)
+	}
+	if cfg.Settings.KeyStyle != KeyStyleCtrl {
+		t.Fatalf("normalized keyStyle = %q, want %q", cfg.Settings.KeyStyle, KeyStyleCtrl)
+	}
+
+	for _, style := range []string{KeyStyleCtrl, KeyStyleSingle} {
+		cfg := New()
+		cfg.Settings.KeyStyle = style
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("keyStyle %q: %v", style, err)
+		}
+	}
+
+	cfg = New()
+	cfg.Settings.KeyStyle = "bogus"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected invalid keyStyle error")
+	}
+}
+
+func TestLoadLegacyConfigDefaultsKeyStyle(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"version":1,"settings":{},"groups":[]}`), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	cfg, _, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Settings.KeyStyle != KeyStyleCtrl {
+		t.Fatalf("loaded keyStyle = %q, want %q", cfg.Settings.KeyStyle, KeyStyleCtrl)
+	}
+	if cfg.Settings.TypeToSearch != TypeToSearchAuto {
+		t.Fatalf("loaded typeToSearch = %q, want %q", cfg.Settings.TypeToSearch, TypeToSearchAuto)
+	}
+}
+
+func TestTypeToSearchSettingsDefaultsAndValidation(t *testing.T) {
+	cfg := New()
+	if cfg.Settings.TypeToSearch != TypeToSearchAuto {
+		t.Fatalf("typeToSearch = %q, want default %q", cfg.Settings.TypeToSearch, DefaultTypeToSearch)
+	}
+
+	cfg = &Config{}
+	if _, err := cfg.Normalize(); err != nil {
+		t.Fatalf("Normalize: %v", err)
+	}
+	if cfg.Settings.TypeToSearch != TypeToSearchAuto {
+		t.Fatalf("normalized typeToSearch = %q, want %q", cfg.Settings.TypeToSearch, TypeToSearchAuto)
+	}
+
+	for _, mode := range []string{TypeToSearchAuto, TypeToSearchOn, TypeToSearchOff} {
+		cfg := New()
+		cfg.Settings.TypeToSearch = mode
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("typeToSearch %q: %v", mode, err)
+		}
+	}
+
+	cfg = New()
+	cfg.Settings.TypeToSearch = "bogus"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected invalid typeToSearch error")
+	}
+}
+
+func TestTypeToSearchEnabledResolution(t *testing.T) {
+	cases := []struct {
+		keyStyle string
+		setting  string
+		want     bool
+	}{
+		{KeyStyleCtrl, TypeToSearchAuto, true},
+		{KeyStyleCtrl, TypeToSearchOn, true},
+		{KeyStyleCtrl, TypeToSearchOff, false},
+		{KeyStyleSingle, TypeToSearchAuto, false},
+		{KeyStyleSingle, TypeToSearchOn, false},
+		{KeyStyleSingle, TypeToSearchOff, false},
+	}
+	for _, tc := range cases {
+		settings := Settings{KeyStyle: tc.keyStyle, TypeToSearch: tc.setting}
+		if got := settings.TypeToSearchEnabled(); got != tc.want {
+			t.Errorf("%s/%s: enabled = %v, want %v", tc.keyStyle, tc.setting, got, tc.want)
+		}
+	}
+}

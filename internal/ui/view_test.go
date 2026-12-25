@@ -22,9 +22,10 @@ func TestBrowseLegendShowsNativeConnect(t *testing.T) {
 	m.sessions = session.NewManager("/bin/tmux", "test")
 	m.sessionMode = config.SessionModeTmux
 
+	foregroundKey := m.keys.ForegroundOpen.Help().Key
 	found := false
 	for _, h := range m.browseHints() {
-		if h.key == "f" && h.desc == "foreground ssh" {
+		if h.key == foregroundKey && h.desc == "foreground ssh" {
 			found = true
 			break
 		}
@@ -41,12 +42,13 @@ func TestBrowseLegendShowsNativeConnectWithoutTmux(t *testing.T) {
 	m.cursor = 1
 	m.rebuildRows()
 
+	foregroundKey := m.keys.ForegroundOpen.Help().Key
 	found := false
 	for _, h := range m.browseHints() {
 		if h.key == "enter" && h.desc == "foreground ssh" {
 			found = true
 		}
-		if h.key == "f" {
+		if h.key == foregroundKey {
 			t.Fatalf("without tmux there should be no separate foreground ssh key hint: %#v", m.browseHints())
 		}
 	}
@@ -787,5 +789,28 @@ func TestFormFooterReservesStatusRow(t *testing.T) {
 	}
 	if !strings.Contains(auth[2], "tab") {
 		t.Fatalf("auth legend should stay visible: %q", auth[2])
+	}
+}
+
+func TestBrowseSearchHintReflectsTypeToSearch(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 100, 24
+	findSearchHint := func() hint {
+		for _, h := range m.browseHints() {
+			if h.desc == "search" {
+				return h
+			}
+		}
+		t.Fatalf("search hint missing: %#v", m.browseHints())
+		return hint{}
+	}
+
+	if got := findSearchHint(); got.key != "type" {
+		t.Fatalf("type-to-search hint = %#v, want type", got)
+	}
+
+	m.cfg.Settings.TypeToSearch = config.TypeToSearchOff
+	if got := findSearchHint(); got.key != m.keys.Search.Help().Key {
+		t.Fatalf("disabled search hint = %#v, want %q", got, m.keys.Search.Help().Key)
 	}
 }
