@@ -7,7 +7,9 @@
     "sessionMode": "auto",
     "sessionSocket": "ssherif",
     "sshBinary": "ssh",
-    "tmuxBinary": "tmux"
+    "tmuxBinary": "tmux",
+    "keyStyle": "ctrl",
+    "typeToSearch": "auto"
   },
   "credentials": [
     {

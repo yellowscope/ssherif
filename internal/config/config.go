@@ -20,12 +20,25 @@ const (
 	DefaultSessionSocket    = "ssherif"
 	DefaultSSHBinary        = "ssh"
 	DefaultTmuxBinary       = "tmux"
+	DefaultKeyStyle         = KeyStyleCtrl
+	DefaultTypeToSearch     = TypeToSearchAuto
 )
 
 const (
 	SessionModeAuto   = "auto"
 	SessionModeTmux   = "tmux"
 	SessionModeSingle = "single"
+)
+
+const (
+	KeyStyleCtrl   = "ctrl"
+	KeyStyleSingle = "single"
+)
+
+const (
+	TypeToSearchAuto = "auto"
+	TypeToSearchOn   = "on"
+	TypeToSearchOff  = "off"
 )
 
 type Config struct {
@@ -53,6 +66,19 @@ type Settings struct {
 	SessionSocket    string `json:"sessionSocket,omitempty"`
 	SSHBinary        string `json:"sshBinary,omitempty"`
 	TmuxBinary       string `json:"tmuxBinary,omitempty"`
+	KeyStyle         string `json:"keyStyle,omitempty"`
+	TypeToSearch     string `json:"typeToSearch,omitempty"`
+}
+
+// TypeToSearchEnabled reports whether typing a printable character in browse
+// mode should start a search. Auto enables it for the Ctrl key style and
+// disables it for single-key shortcuts; single-key style always keeps letters
+// as actions.
+func (s Settings) TypeToSearchEnabled() bool {
+	if s.KeyStyle == KeyStyleSingle {
+		return false
+	}
+	return s.TypeToSearch != TypeToSearchOff
 }
 
 type Group struct {
@@ -99,6 +125,8 @@ func New() *Config {
 			ProbeConcurrency: DefaultProbeConcurrency,
 			SessionMode:      DefaultSessionMode,
 			SessionSocket:    DefaultSessionSocket,
+			KeyStyle:         DefaultKeyStyle,
+			TypeToSearch:     DefaultTypeToSearch,
 		},
 		Credentials: []Credential{},
 		Servers:     []Server{},

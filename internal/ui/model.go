@@ -172,7 +172,6 @@ func New(opts Options) Model {
 		prober:   opts.Prober,
 		builder:  opts.Builder,
 		sessions: opts.Sessions,
-		keys:     DefaultKeyMap(),
 		search:   search,
 		spinner:  sp,
 		isDark:   true,
@@ -184,6 +183,7 @@ func New(opts Options) Model {
 	if m.cfg == nil {
 		m.cfg = config.New()
 	}
+	m.keys = KeyMapForStyle(m.cfg.Settings.KeyStyle)
 	m.sessionMode = resolveSessionMode(m.cfg.Settings.SessionMode, m.sessions)
 	if m.prober == nil {
 		m.prober = probe.New(

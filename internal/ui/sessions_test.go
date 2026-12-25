@@ -17,6 +17,10 @@ import (
 )
 
 func press(s string) tea.KeyPressMsg {
+	if strings.HasPrefix(s, "ctrl+") {
+		r := []rune(strings.TrimPrefix(s, "ctrl+"))[0]
+		return tea.KeyPressMsg{Code: r, Mod: tea.ModCtrl}
+	}
 	r := []rune(s)[0]
 	return tea.KeyPressMsg{Code: r, Text: s}
 }
@@ -79,7 +83,7 @@ func TestOpenSessionsListsAndKills(t *testing.T) {
 		t.Fatalf("sessions = %d", len(m.sessionList))
 	}
 
-	updated, _ = m.updateSessions(press("x"))
+	updated, _ = m.updateSessions(press("ctrl+x"))
 	m = updated.(Model)
 	if m.mode != ModeConfirmKill {
 		t.Fatalf("x should open the kill confirmation, mode = %v", m.mode)
@@ -143,7 +147,7 @@ func TestSessionChoiceAttachAndNew(t *testing.T) {
 		Cmd: exec.Command("ssh", "deploy@example"),
 	}
 	m.mode = ModeSessionChoice
-	updated, _ = m.updateSessionChoice(press("n"))
+	updated, _ = m.updateSessionChoice(press("ctrl+n"))
 	m = updated.(Model)
 	if m.mode != ModeBrowse || m.sessionChoice != nil {
 		t.Fatalf("new: mode=%v choice=%#v", m.mode, m.sessionChoice)
@@ -250,7 +254,7 @@ func TestKillSessionCancelLeavesItRunning(t *testing.T) {
 	updated, _ := m.openSessions()
 	m = updated.(Model)
 
-	updated, _ = m.updateSessions(press("x"))
+	updated, _ = m.updateSessions(press("ctrl+x"))
 	m = updated.(Model)
 	if m.mode != ModeConfirmKill {
 		t.Fatalf("mode = %v, want kill confirm", m.mode)

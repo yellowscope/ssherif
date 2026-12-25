@@ -22,7 +22,7 @@ func TestSettingsOpensWithSAndPrefillsBinaries(t *testing.T) {
 	m.cfg.Settings.SSHBinary = self
 	m.cfg.Settings.TmuxBinary = self
 
-	updated, _ := m.Update(tea.KeyPressMsg{Code: 'S', Text: "S"})
+	updated, _ := m.Update(press("ctrl+s"))
 	got := updated.(Model)
 	if got.mode != ModeSettings {
 		t.Fatalf("mode = %v, want settings", got.mode)
@@ -38,7 +38,7 @@ func TestSettingsOpensWithSAndPrefillsBinaries(t *testing.T) {
 	}
 
 	plain := ansi.Strip(got.render())
-	for _, want := range []string{"Settings", "SSH binary", "Tmux binary", "Use tmux", "blank uses PATH lookup"} {
+	for _, want := range []string{"Settings", "SSH binary", "Tmux binary", "Use tmux", "Key style", "Type to search", "blank uses PATH lookup"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("settings page missing %q:\n%s", want, plain)
 		}
@@ -186,5 +186,108 @@ func TestSettingsSingleModeSkipsMissingTmuxWarning(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(got.errMsg), "tmux") {
 		t.Fatalf("errMsg = %q, should not warn about tmux in foreground ssh mode", got.errMsg)
+	}
+}
+
+func TestSettingsKeyStylePrefillsCyclesAndApplies(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 80, 24
+	m.form = newSettingsForm(m.cfg, m.w())
+	m.mode = ModeSettings
+
+	if got := m.form.Fields[settingsFieldKeyStyle].Value; got != 0 {
+		t.Fatalf("key style select value = %d, want 0 (Ctrl shortcuts)", got)
+	}
+	if value := m.form.Fields[settingsFieldKeyStyle].Options[m.form.Fields[settingsFieldKeyStyle].Value]; value != "Ctrl shortcuts" {
+		t.Fatalf("key style label = %q, want Ctrl shortcuts", value)
+	}
+
+	m.form.setFocus(settingsFieldKeyStyle)
+	updated, _ := m.updateForm(tea.KeyPressMsg{Code: tea.KeyRight})
+	m = updated.(Model)
+	if got := m.form.Fields[settingsFieldKeyStyle].Value; got != 1 {
+		t.Fatalf("key style select value after right = %d, want 1 (Single keys)", got)
+	}
+
+	updated, _ = m.saveSettingsForm()
+	m = updated.(Model)
+	if m.cfg.Settings.KeyStyle != config.KeyStyleSingle {
+		t.Fatalf("saved keyStyle = %q, want single", m.cfg.Settings.KeyStyle)
+	}
+	if keys := m.keys.AddServer.Keys(); len(keys) != 1 || keys[0] != "a" {
+		t.Fatalf("active add-server keys = %#v, want single-key style", keys)
+	}
+	if keys := m.keys.Search.Keys(); len(keys) != 1 || keys[0] != "/" {
+		t.Fatalf("active search keys = %#v, want single-key style", keys)
+	}
+	if m.cfg.Settings.TypeToSearchEnabled() {
+		t.Fatal("auto type-to-search should be disabled in single-key style")
+	}
+
+	loaded, _, err := config.Load(m.cfgPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.Settings.KeyStyle != config.KeyStyleSingle {
+		t.Fatalf("persisted keyStyle = %q, want single", loaded.Settings.KeyStyle)
+	}
+
+	// Switching back to Ctrl style restores the default bindings immediately.
+	m.form = newSettingsForm(m.cfg, m.w())
+	m.mode = ModeSettings
+	m.form.Fields[settingsFieldKeyStyle].Value = 0
+	updated, _ = m.saveSettingsForm()
+	m = updated.(Model)
+	if m.cfg.Settings.KeyStyle != config.KeyStyleCtrl {
+		t.Fatalf("saved keyStyle = %q, want ctrl", m.cfg.Settings.KeyStyle)
+	}
+	if keys := m.keys.AddServer.Keys(); len(keys) != 1 || keys[0] != "ctrl+a" {
+		t.Fatalf("active add-server keys = %#v, want Ctrl style", keys)
+	}
+	if !m.cfg.Settings.TypeToSearchEnabled() {
+		t.Fatal("auto type-to-search should be enabled in Ctrl style")
+	}
+}
+
+func TestSettingsTypeToSearchPrefillsCyclesAndSaves(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 80, 24
+	m.form = newSettingsForm(m.cfg, m.w())
+	m.mode = ModeSettings
+
+	if got := m.form.Fields[settingsFieldTypeToSearch].Value; got != 0 {
+		t.Fatalf("type-to-search select value = %d, want 0 (Auto)", got)
+	}
+	if value := m.form.Fields[settingsFieldTypeToSearch].Options[m.form.Fields[settingsFieldTypeToSearch].Value]; value != "Auto" {
+		t.Fatalf("type-to-search label = %q, want Auto", value)
+	}
+
+	m.form.setFocus(settingsFieldTypeToSearch)
+	updated, _ := m.updateForm(tea.KeyPressMsg{Code: tea.KeyRight})
+	m = updated.(Model)
+	if got := m.form.Fields[settingsFieldTypeToSearch].Value; got != 1 {
+		t.Fatalf("type-to-search value after right = %d, want 1 (On)", got)
+	}
+	updated, _ = m.updateForm(tea.KeyPressMsg{Code: tea.KeyRight})
+	m = updated.(Model)
+	if got := m.form.Fields[settingsFieldTypeToSearch].Value; got != 2 {
+		t.Fatalf("type-to-search value after second right = %d, want 2 (Off)", got)
+	}
+
+	updated, _ = m.saveSettingsForm()
+	m = updated.(Model)
+	if m.cfg.Settings.TypeToSearch != config.TypeToSearchOff {
+		t.Fatalf("saved typeToSearch = %q, want off", m.cfg.Settings.TypeToSearch)
+	}
+	if m.cfg.Settings.TypeToSearchEnabled() {
+		t.Fatal("type-to-search should be disabled after saving Off")
+	}
+
+	loaded, _, err := config.Load(m.cfgPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.Settings.TypeToSearch != config.TypeToSearchOff {
+		t.Fatalf("persisted typeToSearch = %q, want off", loaded.Settings.TypeToSearch)
 	}
 }

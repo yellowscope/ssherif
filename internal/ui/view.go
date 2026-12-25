@@ -648,16 +648,21 @@ func (m Model) browseHints() []hint {
 	}
 
 	if len(m.rows) == 0 {
+		tags := m.keys.Tags.Help().Key
+		help := m.keys.Help.Help().Key
+		addServer := m.keys.AddServer.Help().Key
+		addGroup := m.keys.AddGroup.Help().Key
+		quit := m.keys.Quit.Help().Key
 		switch {
 		case m.isFiltering():
-			return []hint{{"esc", "clear"}, {"t", "tags"}, {"?", "help"}}
+			return []hint{{"esc", "clear"}, {tags, "tags"}, {help, "help"}}
 		case len(m.path) == 0:
-			return []hint{{"a", "new server"}, {"g", "new group"}, {"?", "help"}, {"q", "quit"}}
+			return []hint{{addServer, "new server"}, {addGroup, "new group"}, {help, "help"}, {quit, "quit"}}
 		default:
 			if w < 60 {
-				return []hint{{"a", "add server"}, {"←", "back"}}
+				return []hint{{addServer, "add server"}, {"←", "back"}}
 			}
-			return []hint{{"a", "add server"}, {"g", "subgroup"}, {"←", "back"}}
+			return []hint{{addServer, "add server"}, {addGroup, "subgroup"}, {"←", "back"}}
 		}
 	}
 
@@ -668,7 +673,7 @@ func (m Model) browseHints() []hint {
 
 	up := hint{"↑↓", "move"}
 	open := hint{"enter", openVerb}
-	foreground := hint{"f", "foreground ssh"}
+	foreground := hint{m.keys.ForegroundOpen.Help().Key, "foreground ssh"}
 	if openVerb == "connect" {
 		if m.sessionsManaged() {
 			open = hint{"enter", "connect tmux"}
@@ -676,16 +681,19 @@ func (m Model) browseHints() []hint {
 			open = hint{"enter", "foreground ssh"}
 		}
 	}
-	search := hint{"/", "search"}
-	tags := hint{"t", "tags"}
-	addConnection := hint{"a", "add connection"}
-	addGroup := hint{"g", "add group"}
-	importHosts := hint{"i", "import"}
-	sessions := hint{"s", "sessions"}
-	full := hint{"?", "help"}
-	quit := hint{"q", "quit"}
+	search := hint{m.keys.Search.Help().Key, "search"}
+	if m.cfg.Settings.TypeToSearchEnabled() {
+		search = hint{"type", "search"}
+	}
+	tags := hint{m.keys.Tags.Help().Key, "tags"}
+	addConnection := hint{m.keys.AddServer.Help().Key, "add connection"}
+	addGroup := hint{m.keys.AddGroup.Help().Key, "add group"}
+	importHosts := hint{m.keys.ImportHosts.Help().Key, "import"}
+	sessions := hint{m.keys.Sessions.Help().Key, "sessions"}
+	full := hint{m.keys.Help.Help().Key, "help"}
+	quit := hint{m.keys.Quit.Help().Key, "quit"}
 	if len(m.path) == 0 {
-		quit = hint{"esc/q", "quit"}
+		quit = hint{"esc/" + m.keys.Quit.Help().Key, "quit"}
 	}
 	back := hint{"←", "back"}
 
@@ -764,31 +772,34 @@ func (m Model) listView(height, width int) string {
 }
 
 func (m Model) emptyView(height, width int) string {
+	addServer := m.keys.AddServer.Help().Key
+	addGroup := m.keys.AddGroup.Help().Key
+	tags := m.keys.Tags.Help().Key
 	var lines []string
 	switch {
 	case m.isFiltering() && m.query == "" && len(m.selected) == 0:
 		lines = []string{
 			m.styles.Details.Render("No servers in the config yet."),
 			"",
-			m.styles.Subtle.Render("Press a to add a server, or g to create a group."),
+			m.styles.Subtle.Render(fmt.Sprintf("Press %s to add a server, or %s to create a group.", addServer, addGroup)),
 		}
 	case m.isFiltering():
 		lines = []string{
 			m.styles.Details.Render("No servers match the current filter."),
 			"",
-			m.styles.Subtle.Render("esc clears the search   ·   t changes tags"),
+			m.styles.Subtle.Render(fmt.Sprintf("esc clears the search   ·   %s changes tags", tags)),
 		}
 	case len(m.path) == 0:
 		lines = []string{
 			m.styles.Details.Render("Nothing here yet."),
 			"",
-			m.styles.Subtle.Render("Press a to add a server   ·   g to create a group"),
+			m.styles.Subtle.Render(fmt.Sprintf("Press %s to add a server   ·   %s to create a group", addServer, addGroup)),
 		}
 	default:
 		lines = []string{
 			m.styles.Details.Render("This group is empty."),
 			"",
-			m.styles.Subtle.Render("Press a to add a server   ·   g for a subgroup   ·   ← to go back"),
+			m.styles.Subtle.Render(fmt.Sprintf("Press %s to add a server   ·   %s for a subgroup   ·   ← to go back", addServer, addGroup)),
 		}
 	}
 	text := strings.Join(lines, "\n")
@@ -1257,7 +1268,7 @@ func (m Model) fitCard(name, right string, body []string, width, height int) []s
 func (m Model) viewTagPicker() string {
 	subtitle := "Selected tags must all match; space toggles a tag."
 	footer := m.footer([]hint{
-		{"space", "toggle"}, {"c", "clear"}, {"enter", "apply"}, {"esc", "cancel"},
+		{"space", "toggle"}, {m.keys.Clear.Help().Key, "clear"}, {"enter", "apply"}, {"esc", "cancel"},
 	})
 
 	if len(m.tags) == 0 {
@@ -1329,7 +1340,7 @@ func (m Model) viewHostPicker() string {
 		})
 	} else {
 		footer = m.footer([]hint{
-			{"/", "search"}, {"space", "toggle"}, {"enter", "import"}, {"esc", "cancel"},
+			{m.keys.Search.Help().Key, "search"}, {"space", "toggle"}, {"enter", "import"}, {"esc", "cancel"},
 		})
 	}
 
@@ -1338,7 +1349,7 @@ func (m Model) viewHostPicker() string {
 	if m.hostFiltering {
 		m.hostFilter.SetWidth(hostFilterWidth(m.w()))
 		body = append(body,
-			m.truncate("  "+m.styles.Accent.Render("/")+" "+m.hostFilter.View(), m.w()))
+			m.truncate("  "+m.styles.Accent.Render(m.keys.Search.Help().Key)+" "+m.hostFilter.View(), m.w()))
 	}
 	body = append(body, "")
 
@@ -1489,12 +1500,12 @@ func (m Model) credentialRow(cred config.Credential, selected bool, width int) s
 func (m Model) viewCredentials() string {
 	if len(m.cfg.Credentials) == 0 {
 		body := m.styles.Subtle.Render("No saved credentials yet.") + "\n\n" +
-			m.styles.Faint.Render("Press a to create a named username/password pair.")
+			m.styles.Faint.Render(fmt.Sprintf("Press %s to create a named username/password pair.", m.keys.AddServer.Help().Key))
 		return m.page(
 			"Saved credentials",
 			"Reusable username/password pairs",
 			body,
-			m.footer([]hint{{"a", "add"}, {"esc", "back"}}),
+			m.footer([]hint{{m.keys.AddServer.Help().Key, "add"}, {"esc", "back"}}),
 		)
 	}
 
@@ -1509,7 +1520,8 @@ func (m Model) viewCredentials() string {
 		lines = append(lines, "", m.truncate(m.styles.Error.Render(m.errMsg), m.w()))
 	}
 	footer := m.footer([]hint{
-		{"a", "add"}, {"e", "edit"}, {"p", "password"}, {"d", "delete"}, {"esc", "back"},
+		{m.keys.AddServer.Help().Key, "add"}, {m.keys.Edit.Help().Key, "edit"},
+		{m.keys.Password.Help().Key, "password"}, {m.keys.Delete.Help().Key, "delete"}, {"esc", "back"},
 	})
 	return m.page("Saved credentials", "Reusable username/password pairs", strings.Join(lines, "\n"), footer)
 }
@@ -1517,12 +1529,12 @@ func (m Model) viewCredentials() string {
 func (m Model) viewCredentialPicker() string {
 	if len(m.credentialChoices) == 0 {
 		body := m.styles.Subtle.Render("No saved credentials yet.") + "\n\n" +
-			m.styles.Faint.Render("Press n to create one, then it is selected automatically.")
+			m.styles.Faint.Render(fmt.Sprintf("Press %s to create one, then it is selected automatically.", m.keys.New.Help().Key))
 		return m.page(
 			"Choose credential",
 			"Saved username/password pairs",
 			body,
-			m.footer([]hint{{"n", "new credential"}, {"esc", "back"}}),
+			m.footer([]hint{{m.keys.New.Help().Key, "new credential"}, {"esc", "back"}}),
 		)
 	}
 	avail := m.pageBodyHeight(true)
@@ -1533,7 +1545,7 @@ func (m Model) viewCredentialPicker() string {
 		lines = append(lines, m.credentialRow(m.credentialChoices[i], i == m.credentialCursor, m.w()))
 	}
 	footer := m.footer([]hint{
-		{"enter", "choose"}, {"n", "new"}, {"esc", "back"},
+		{"enter", "choose"}, {m.keys.New.Help().Key, "new"}, {"esc", "back"},
 	})
 	return m.page("Choose credential", "Saved username/password pairs", strings.Join(lines, "\n"), footer)
 }
@@ -1566,7 +1578,7 @@ func (m Model) viewFormFor(f *Form) string {
 	case formCredential:
 		subtitle = "Reusable username and password"
 	case formSettings:
-		subtitle = "Session mode · binaries · blank uses PATH lookup"
+		subtitle = "Keys · session mode · binaries · blank uses PATH lookup"
 	}
 	footer := m.formFooter(f)
 
@@ -1669,9 +1681,14 @@ func (m Model) formFooter(f *Form) string {
 		}
 	}
 	if f.Kind == formSettings && status == "" {
-		if f.Focus == settingsFieldSessions {
+		switch f.Focus {
+		case settingsFieldSessions:
 			status = m.truncate(m.styles.Faint.Render("Auto uses tmux when installed; Never runs ssh directly."), m.w())
-		} else {
+		case settingsFieldKeyStyle:
+			status = m.truncate(m.styles.Faint.Render("Ctrl shortcuts require Ctrl for actions; Single keys match older versions."), m.w())
+		case settingsFieldTypeToSearch:
+			status = m.truncate(m.styles.Faint.Render("Auto enables typing to search with Ctrl shortcuts; Single keys always use letters as actions."), m.w())
+		default:
 			status = m.truncate(m.styles.Faint.Render("Paths may use ~, $VAR, or be relative to the config file."), m.w())
 		}
 	}
@@ -1680,9 +1697,15 @@ func (m Model) formFooter(f *Form) string {
 
 func (m Model) formHints(f *Form) []hint {
 	narrow := m.w() < 70
-	if f.Kind == formSettings && f.Focus == settingsFieldSessions {
+	if f.Kind == formSettings && (f.Focus == settingsFieldSessions ||
+		f.Focus == settingsFieldKeyStyle ||
+		f.Focus == settingsFieldTypeToSearch) {
+		label := "change"
+		if narrow && f.Focus == settingsFieldSessions {
+			label = "tmux"
+		}
 		if narrow {
-			return []hint{{"←/→", "tmux"}, {"ctrl+s", "save"}, {"esc", "cancel"}}
+			return []hint{{"←/→", label}, {"ctrl+s", "save"}, {"esc", "cancel"}}
 		}
 		return []hint{
 			{"←/→", "change"}, {"tab", "next"}, {"ctrl+s", "save"}, {"esc", "cancel"},
@@ -1889,7 +1912,7 @@ func (m Model) overlay(background, foreground string) string {
 // --- sessions --------------------------------------------------------------
 
 func (m Model) viewSessions() string {
-	subtitle := "Live SSH sessions · Ctrl+] detach (keeps running) · x kill"
+	subtitle := "Live SSH sessions · Ctrl+] detach (keeps running) · " + m.keys.Kill.Help().Key + " kill"
 	footer := m.sessionFooter()
 	summary := m.sessionSummary()
 
@@ -1912,9 +1935,9 @@ func (m Model) viewSessions() string {
 }
 
 func (m Model) sessionFooter() string {
-	hints := []hint{{"↑↓/jk", "move"}, {"enter", "attach"}, {"x", "kill"}}
+	hints := []hint{{"↑↓/jk", "move"}, {"enter", "attach"}, {m.keys.Kill.Help().Key, "kill"}}
 	if m.w() >= 64 {
-		hints = append(hints, hint{"r", "refresh"}, hint{"q", "quit"})
+		hints = append(hints, hint{m.keys.Refresh.Help().Key, "refresh"}, hint{m.keys.Quit.Help().Key, "quit"})
 	}
 	hints = append(hints, hint{"esc", "back"})
 	return m.footer(hints)
@@ -1999,7 +2022,7 @@ func (m Model) sessionChoiceBody(choice *sessionChoice, width int, showHint bool
 
 	if showHint {
 		lines = append(lines, "",
-			m.styles.Faint.Render(m.truncate("↑↓/jk move   enter attach   n new   esc cancel", width)))
+			m.styles.Faint.Render(m.truncate("↑↓/jk move   enter attach   "+m.keys.New.Help().Key+" new   esc cancel", width)))
 	}
 	return lines
 }
@@ -2024,7 +2047,7 @@ func (m Model) sessionChoiceRow(info session.Info, selected bool, width int) str
 func (m Model) sessionChoicePage(choice *sessionChoice) string {
 	body := m.sessionChoiceBody(choice, m.w(), false)
 	footer := m.footer([]hint{
-		{"↑↓/jk", "move"}, {"enter", "attach"}, {"n", "new"}, {"esc", "cancel"},
+		{"↑↓/jk", "move"}, {"enter", "attach"}, {m.keys.New.Help().Key, "new"}, {"esc", "cancel"},
 	})
 	return m.page("Reconnect", "", strings.Join(body, "\n"), footer)
 }

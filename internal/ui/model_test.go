@@ -373,7 +373,7 @@ func TestForegroundOpenBypassesTmux(t *testing.T) {
 	m.sessions = session.NewManager("/bin/tmux", "test")
 	m.sessionMode = config.SessionModeTmux
 
-	updated, cmd := m.Update(press("f"))
+	updated, cmd := m.Update(press("ctrl+f"))
 	m = updated.(Model)
 	if cmd == nil {
 		t.Fatal("foreground open did not start a command")
@@ -393,7 +393,7 @@ func TestForegroundOpenIgnoresGroups(t *testing.T) {
 	m.sessions = session.NewManager("/bin/tmux", "test")
 	m.sessionMode = config.SessionModeTmux
 
-	updated, cmd := m.Update(press("f"))
+	updated, cmd := m.Update(press("ctrl+f"))
 	m = updated.(Model)
 	if cmd != nil || m.errMsg != "" {
 		t.Fatalf("foreground open on a group should be a no-op: cmd=%v err=%q", cmd, m.errMsg)
@@ -606,7 +606,7 @@ func TestDeleteEmptyGroupConfirmOmitsCounts(t *testing.T) {
 
 func TestDeleteAndDelKeysOpenDeleteConfirm(t *testing.T) {
 	cases := map[string]tea.KeyPressMsg{
-		"d":      {Code: 'd', Text: "d"},
+		"ctrl+d": press("ctrl+d"),
 		"delete": {Code: tea.KeyDelete},
 	}
 	for name, msg := range cases {

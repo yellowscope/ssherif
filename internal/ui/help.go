@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/lipgloss/v2"
 )
 
@@ -39,19 +40,40 @@ type helpSection struct {
 // labels use the same column but a calmer style so they are not mistaken for
 // shortcuts.
 func (m Model) helpSections() []helpSection {
+	key := func(b key.Binding) string { return b.Help().Key }
+	helpKey := key(m.keys.Help)
+	settingsKey := key(m.keys.Settings)
+	searchKey := key(m.keys.Search)
+	tagsKey := key(m.keys.Tags)
+	refreshKey := key(m.keys.Refresh)
+	reloadKey := key(m.keys.Reload)
+	quitKey := key(m.keys.Quit)
+	foregroundKey := key(m.keys.ForegroundOpen)
+	sessionsKey := key(m.keys.Sessions)
+	typeToSearch := m.cfg.Settings.TypeToSearchEnabled()
+	overviewMove := "move with the arrows or j/k"
+	moveKey := "↑↓/jk"
+	upKey := "←/h"
+	searchHint := fmt.Sprintf("Search names, hosts, users, descriptions, tags, groups and credentials. Start with # to search tags only. Press %s or / for an empty search.", searchKey)
+	if typeToSearch {
+		overviewMove = "move with the arrows"
+		moveKey = "↑↓"
+		upKey = "←"
+		searchHint = "Search names, hosts, users, descriptions, tags, groups and credentials. Start with # to search tags only. Typing starts a search; Esc clears it."
+	}
 	return []helpSection{
 		{
 			title: "Overview",
 			items: []helpItem{
-				hp("SSHerif is a keyboard-driven SSH bookmark manager. Servers live in nested groups; move with the arrows or j/k, open a group or connect with Enter, and go back with Esc."),
-				hn("Press ? at any time to reopen this manual; Esc or q closes it."),
+				hp(fmt.Sprintf("SSHerif is a keyboard-driven SSH bookmark manager. Servers live in nested groups; %s, open a group or connect with Enter, and go back with Esc.", overviewMove)),
+				hn(fmt.Sprintf("Press %s at any time to reopen this manual; Esc closes it.", helpKey)),
 			},
 		},
 		{
 			title: "Requirements",
 			items: []helpItem{
-				ht("ssh", "An OpenSSH-compatible client. Change it in Settings (S) if needed."),
-				ht("tmux", "Optional; keeps sessions alive so you can detach and reattach. Change it in Settings (S). Without tmux, connections use foreground ssh."),
+				ht("ssh", fmt.Sprintf("An OpenSSH-compatible client. Change it in Settings (%s) if needed.", settingsKey)),
+				ht("tmux", fmt.Sprintf("Optional; keeps sessions alive so you can detach and reattach. Change it in Settings (%s). Without tmux, connections use foreground ssh.", settingsKey)),
 				hn("tmux keeps each connection running as a persistent session: switch between servers, detach with Ctrl+], and reattach later, even after closing SSHerif."),
 				hn("Foreground ssh runs a normal ssh process in your terminal: it lasts only while open, only one runs at a time, and SSHerif returns when ssh exits."),
 				ht("keychain", "Optional. Stores passwords and credentials in the OS keychain or a Secret Service provider."),
@@ -61,29 +83,35 @@ func (m Model) helpSections() []helpSection {
 		{
 			title: "Browsing",
 			items: []helpItem{
-				hk("↑↓/jk", "Move the cursor up and down."),
+				hk(moveKey, "Move the cursor up and down."),
 				hk("pgup/pgdn", "Move one page up or down in long lists."),
 				hk("Enter", "Open the selected group or connect to the selected server."),
-				hk("f", "Connect to the selected server with foreground ssh, bypassing tmux even when it is available."),
-				hk("←/h", "Go up one group. Esc also goes back, and quits when you are already at the top level."),
-				hk("/", "Search names, hosts, users, descriptions, tags, groups and credentials. Start with # to search tags only."),
-				hk("t", "Filter by tags. When several tags are selected, a server must match all of them."),
-				hk("r", "Refresh the reachability status."),
-				hk("R", "Reload the config from disk, picking up outside edits."),
-				hk("q", "Quit SSHerif (Ctrl+C also works). If sessions are running, you can keep them or kill them."),
+				hk(foregroundKey, "Connect to the selected server with foreground ssh, bypassing tmux even when it is available."),
+				hk(upKey, "Go up one group. Esc also goes back, and quits when you are already at the top level."),
+				hk(searchKey, searchHint),
+				hk(tagsKey, "Filter by tags. When several tags are selected, a server must match all of them."),
+				hk(refreshKey, "Refresh the reachability status."),
+				hk(reloadKey, "Reload the config from disk, picking up outside edits."),
+				hk(quitKey, "Quit SSHerif (Ctrl+C also works). If sessions are running, you can keep them or kill them."),
 				hn("The mouse works too: click a row to select it, click the selected row to open or connect, and scroll with the wheel."),
+				hn(func() string {
+					if typeToSearch {
+						return fmt.Sprintf("Typing a printable character in the branch list starts a search; %s or / opens an empty search.", searchKey)
+					}
+					return fmt.Sprintf("Press %s or / to search. Type to search is off unless enabled in Settings.", searchKey)
+				}()),
 			},
 		},
 		{
 			title: "Managing servers",
 			items: []helpItem{
-				hk("a", "Add a server at the current location, including the top level."),
-				hk("g", "Add a group at the current location."),
-				hk("e", "Edit the selected server or group."),
-				hk("d", "Delete the selected server or group. Del also deletes."),
-				hk("i", "Import hosts from ~/.ssh/known_hosts and ~/.ssh/config into the current location."),
-				hk("p", "Set or replace the selected server's password (stored in the OS keychain)."),
-				hk("C", "Manage saved username/password pairs that multiple servers can use."),
+				hk(key(m.keys.AddServer), "Add a server at the current location, including the top level."),
+				hk(key(m.keys.AddGroup), "Add a group at the current location."),
+				hk(key(m.keys.Edit), "Edit the selected server or group."),
+				hk(key(m.keys.Delete), "Delete the selected server or group. Del also deletes."),
+				hk(key(m.keys.ImportHosts), "Import hosts from ~/.ssh/known_hosts and ~/.ssh/config into the current location."),
+				hk(key(m.keys.Password), "Set or replace the selected server's password (stored in the OS keychain)."),
+				hk(key(m.keys.Credentials), "Manage saved username/password pairs that multiple servers can use."),
 				hn("Deleting a group also deletes every server and subgroup inside it."),
 				hn("To move a server, edit it and change its Group field."),
 			},
@@ -91,15 +119,15 @@ func (m Model) helpSections() []helpSection {
 		{
 			title: "Forms and pickers",
 			items: []helpItem{
-				hk("ctrl+s", "Save the current form."),
+				hk(key(m.keys.Save), "Save the current form."),
 				hk("Esc", "Cancel and close the form."),
 				hk("tab", "Move to the next field."),
 				hk("shift+tab", "Move to the previous field."),
 				hk("enter", "On Group or Credential, open a picker; otherwise move to the next field."),
-				hk("←/→", "Change a selectable field, such as the auth method or session mode."),
-				hk("ctrl+o", "Browse SSH key files when the key path field is focused."),
+				hk("←/→", "Change a selectable field, such as the auth method, session mode, key style, or type to search."),
+				hk(key(m.keys.BrowseKeys), "Browse SSH key files when the key path field is focused."),
 				hk("space", "Toggle a selection in the tag or host picker."),
-				hk("c", "Clear all selected tags in the tag picker."),
+				hk(key(m.keys.Clear), "Clear all selected tags in the tag picker."),
 				hn("For password auth, leave the password blank to be prompted at login; the username is still saved."),
 				hn("Changes are written only on save. Closing a changed form asks whether to save, keep editing, or discard."),
 			},
@@ -108,9 +136,9 @@ func (m Model) helpSections() []helpSection {
 			title: "Live sessions (tmux)",
 			items: []helpItem{
 				hp("With tmux, SSHerif runs each connection in a separate tmux server, so sessions keep running while you work in SSHerif. These keys work in SSHerif's screens, not inside the session."),
-				hk("s", "Open the Sessions screen to attach, kill, or refresh live sessions."),
-				hk("x", "In the Sessions screen, kill the selected session."),
-				hn("If a server already has live sessions, opening it shows a picker: Enter attaches, n starts a new session, Esc cancels."),
+				hk(key(m.keys.Sessions), "Open the Sessions screen to attach, kill, or refresh live sessions."),
+				hk(key(m.keys.Kill), "In the Sessions screen, kill the selected session."),
+				hn(fmt.Sprintf("If a server already has live sessions, opening it shows a picker: Enter attaches, %s starts a new session, Esc cancels.", key(m.keys.New))),
 			},
 		},
 		{
@@ -120,13 +148,13 @@ func (m Model) helpSections() []helpSection {
 				hk("Ctrl+]", "Detach and return to SSHerif; the session keeps running."),
 				hk("Ctrl+b d", "The usual tmux detach sequence works too."),
 				hk("exit", "Type exit or Ctrl+D to disconnect and end the SSH session instead of detaching."),
-				hn("To reattach, open the Sessions screen (s). The tmux status bar shows the detach and disconnect keys while you are attached."),
+				hn(fmt.Sprintf("To reattach, open the Sessions screen (%s). The tmux status bar shows the detach and disconnect keys while you are attached.", sessionsKey)),
 			},
 		},
 		{
 			title: "Settings and binaries",
 			items: []helpItem{
-				hk("S", "Open Settings to choose the session mode and the ssh and tmux executables. Changes apply immediately and are saved."),
+				hk(settingsKey, "Open Settings to choose the key style, type to search, session mode, and the ssh and tmux executables. Changes apply immediately and are saved."),
 				ht("Auto", "Use tmux when it is installed. Otherwise connections use foreground ssh."),
 				ht("Always", "Use tmux only. If tmux is missing, connecting shows an error."),
 				ht("Never", "Always use foreground ssh. There is no detach; SSHerif returns when ssh exits."),

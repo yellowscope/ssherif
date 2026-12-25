@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"unicode"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
@@ -189,6 +190,11 @@ func (m Model) updateFocusedComponent(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.errMsg = ""
 	m.notice = ""
+	if m.cfg.Settings.TypeToSearchEnabled() {
+		if text, ok := typeToSearchText(msg); ok {
+			return m.openSearchWith(text)
+		}
+	}
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m.requestQuit()
@@ -427,25 +433,25 @@ func (m Model) openSessions() (tea.Model, tea.Cmd) {
 }
 
 func (m Model) updateSessions(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
+	switch {
+	case key.Matches(msg, m.keys.Cancel):
 		m.mode = ModeBrowse
 		return m, nil
-	case "q":
+	case key.Matches(msg, m.keys.Quit):
 		return m.requestQuit()
-	case "up", "k":
+	case key.Matches(msg, m.keys.Up):
 		if m.sessionCursor > 0 {
 			m.sessionCursor--
 		}
-	case "down", "j":
+	case key.Matches(msg, m.keys.Down):
 		if m.sessionCursor < len(m.sessionList)-1 {
 			m.sessionCursor++
 		}
-	case "r":
+	case key.Matches(msg, m.keys.Refresh):
 		return m, m.refreshSessionsCmd()
-	case "enter", "l":
+	case key.Matches(msg, m.keys.Open):
 		return m.attachSelectedSession()
-	case "x", "d":
+	case key.Matches(msg, m.keys.Kill):
 		return m.openKillConfirm()
 	}
 	return m, nil
@@ -502,25 +508,25 @@ func (m Model) updateSessionChoice(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.mode = ModeBrowse
 		return m, nil
 	}
-	switch msg.String() {
-	case "up", "k":
+	switch {
+	case key.Matches(msg, m.keys.Up):
 		if m.choiceCursor > 0 {
 			m.choiceCursor--
 		}
-	case "down", "j":
+	case key.Matches(msg, m.keys.Down):
 		if m.choiceCursor < len(choice.Sessions)-1 {
 			m.choiceCursor++
 		}
-	case "enter":
+	case key.Matches(msg, m.keys.Open):
 		return m.attachChoice()
-	case "n":
+	case key.Matches(msg, m.keys.New):
 		m.sessionChoice = nil
 		m.mode = ModeBrowse
 		if choice.Cmd == nil {
 			return m, nil
 		}
 		return m.startSession(choice.ServerID, choice.DisplayName, choice.Target, choice.Cmd)
-	case "esc", "q":
+	case key.Matches(msg, m.keys.Cancel), key.Matches(msg, m.keys.Quit):
 		m.sessionChoice = nil
 		m.mode = ModeBrowse
 		m.notice = "Connection cancelled."
@@ -618,12 +624,40 @@ func (m Model) cancelQuit() (tea.Model, tea.Cmd) {
 }
 
 func (m Model) openSearch() (tea.Model, tea.Cmd) {
+	return m.openSearchWith("")
+}
+
+func (m Model) openSearchWith(initial string) (tea.Model, tea.Cmd) {
 	m.mode = ModeSearch
+	if initial != "" {
+		m.query += initial
+	}
 	m.search.SetValue(m.query)
 	m.search.CursorEnd()
 	m.search.SetWidth(m.searchInputWidth())
 	m.rebuildRows()
 	return m, tea.Batch(m.search.Focus(), m.probeVisibleCmd(false))
+}
+
+// typeToSearchText reports whether a key press starts a search from browse
+// mode. Printable text with no command modifier qualifies, except bare "/"
+// (which opens an empty search) and whitespace-only input.
+func typeToSearchText(msg tea.KeyPressMsg) (string, bool) {
+	if msg.Text == "" || msg.Text == "/" {
+		return "", false
+	}
+	if msg.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModMeta|tea.ModSuper|tea.ModHyper) != 0 {
+		return "", false
+	}
+	if strings.TrimSpace(msg.Text) == "" {
+		return "", false
+	}
+	for _, r := range msg.Text {
+		if !unicode.IsPrint(r) {
+			return "", false
+		}
+	}
+	return msg.Text, true
 }
 
 func (m Model) updateSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -799,13 +833,15 @@ func (m Model) updateForm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.openCredentialPicker()
 		}
 	}
-	if m.form.Kind == formSettings && m.form.Focus == settingsFieldSessions {
+	if m.form.Kind == formSettings && (m.form.Focus == settingsFieldSessions ||
+		m.form.Focus == settingsFieldKeyStyle ||
+		m.form.Focus == settingsFieldTypeToSearch) {
 		switch {
 		case key.Matches(msg, m.keys.AuthPrev):
-			m.form.cycleField(settingsFieldSessions, -1)
+			m.form.cycleField(m.form.Focus, -1)
 			return m, nil
 		case key.Matches(msg, m.keys.AuthNext):
-			m.form.cycleField(settingsFieldSessions, 1)
+			m.form.cycleField(m.form.Focus, 1)
 			return m, nil
 		}
 	}
@@ -863,23 +899,23 @@ func (m Model) openKeyPicker() (tea.Model, tea.Cmd) {
 }
 
 func (m Model) updateKeyPicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
+	switch {
+	case key.Matches(msg, m.keys.Cancel):
 		if m.form == nil {
 			m.mode = ModeBrowse
 			return m, nil
 		}
 		m.mode = ModeServerForm
 		return m, m.form.focusCmd(serverFieldKeyPath)
-	case "up", "k":
+	case key.Matches(msg, m.keys.Up):
 		if m.keyCursor > 0 {
 			m.keyCursor--
 		}
-	case "down", "j":
+	case key.Matches(msg, m.keys.Down):
 		if m.keyCursor < len(m.keyChoices)-1 {
 			m.keyCursor++
 		}
-	case "enter":
+	case key.Matches(msg, m.keys.Open):
 		return m.chooseKey()
 	}
 	return m, nil
@@ -916,18 +952,18 @@ func (m Model) openGroupPicker() (tea.Model, tea.Cmd) {
 }
 
 func (m Model) updateGroupPicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "up", "k":
+	switch {
+	case key.Matches(msg, m.keys.Up):
 		if m.groupCursor > 0 {
 			m.groupCursor--
 		}
-	case "down", "j":
+	case key.Matches(msg, m.keys.Down):
 		if m.groupCursor < len(m.groupChoices)-1 {
 			m.groupCursor++
 		}
-	case "enter":
+	case key.Matches(msg, m.keys.Open):
 		return m.chooseGroup()
-	case "esc":
+	case key.Matches(msg, m.keys.Cancel):
 		if m.form == nil {
 			m.mode = ModeBrowse
 			return m, nil
@@ -1251,11 +1287,15 @@ func (m Model) saveSettingsForm() (tea.Model, tea.Cmd) {
 	sshBinary := strings.TrimSpace(form.Fields[settingsFieldSSH].Input.Value())
 	tmuxBinary := strings.TrimSpace(form.Fields[settingsFieldTmux].Input.Value())
 	sessionMode := sessionModeAt(form.Fields[settingsFieldSessions].Value)
+	keyStyle := keyStyleAt(form.Fields[settingsFieldKeyStyle].Value)
+	typeToSearch := typeToSearchAt(form.Fields[settingsFieldTypeToSearch].Value)
 
 	clone := m.cfg.Clone()
 	clone.Settings.SSHBinary = sshBinary
 	clone.Settings.TmuxBinary = tmuxBinary
 	clone.Settings.SessionMode = sessionMode
+	clone.Settings.KeyStyle = keyStyle
+	clone.Settings.TypeToSearch = typeToSearch
 	if _, err := clone.Normalize(); err != nil {
 		form.Err = err.Error()
 		return m, nil
@@ -1270,6 +1310,7 @@ func (m Model) saveSettingsForm() (tea.Model, tea.Cmd) {
 	}
 
 	m.cfg = clone
+	m.keys = KeyMapForStyle(clone.Settings.KeyStyle)
 	m.builder = ssh.NewBuilder(clone.Settings.SSHBinary, m.cfgPath)
 	m.sshErr = m.builder.Err
 	m.sessions = session.Discover(clone.Settings.TmuxBinary, m.cfgPath, clone.Settings.SessionSocket)
@@ -1454,26 +1495,26 @@ func (m Model) selectedCredential() (config.Credential, bool) {
 }
 
 func (m Model) updateCredentials(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc", "q":
+	switch {
+	case key.Matches(msg, m.keys.Cancel), key.Matches(msg, m.keys.Quit):
 		m.mode = ModeBrowse
 		m.errMsg = ""
 		return m, nil
-	case "up", "k":
+	case key.Matches(msg, m.keys.Up):
 		if m.credentialCursor > 0 {
 			m.credentialCursor--
 		}
-	case "down", "j":
+	case key.Matches(msg, m.keys.Down):
 		if m.credentialCursor < len(m.cfg.Credentials)-1 {
 			m.credentialCursor++
 		}
-	case "a":
+	case key.Matches(msg, m.keys.AddServer):
 		return m.openNewCredentialForm(ModeCredentials)
-	case "e", "enter":
+	case key.Matches(msg, m.keys.Edit), msg.String() == "enter":
 		return m.openEditCredentialForm()
-	case "d":
+	case key.Matches(msg, m.keys.Delete):
 		return m.deleteSelectedCredential()
-	case "p":
+	case key.Matches(msg, m.keys.Password):
 		return m.rotateSelectedCredential()
 	}
 	return m, nil
@@ -1650,24 +1691,24 @@ func (m Model) openCredentialPicker() (tea.Model, tea.Cmd) {
 }
 
 func (m Model) updateCredentialPicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
+	switch {
+	case key.Matches(msg, m.keys.Cancel):
 		m.mode = ModeServerForm
 		if m.form != nil {
 			return m, m.form.focusCmd(serverFieldCredential)
 		}
 		return m, nil
-	case "n", "a":
+	case key.Matches(msg, m.keys.New), key.Matches(msg, m.keys.AddServer):
 		return m.openNewCredentialForm(ModeServerForm)
-	case "up", "k":
+	case key.Matches(msg, m.keys.Up):
 		if m.credentialCursor > 0 {
 			m.credentialCursor--
 		}
-	case "down", "j":
+	case key.Matches(msg, m.keys.Down):
 		if m.credentialCursor < len(m.credentialChoices)-1 {
 			m.credentialCursor++
 		}
-	case "enter":
+	case key.Matches(msg, m.keys.Open):
 		return m.chooseCredential()
 	}
 	return m, nil
@@ -2009,20 +2050,23 @@ func (m Model) saveSecret() (tea.Model, tea.Cmd) {
 }
 
 func (m Model) updateHelp(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc", "q", "enter", "?":
+	switch {
+	case key.Matches(msg, m.keys.Cancel),
+		msg.String() == "enter",
+		key.Matches(msg, m.keys.Help),
+		key.Matches(msg, m.keys.Quit):
 		m.mode = ModeBrowse
-	case "up", "k":
+	case key.Matches(msg, m.keys.Up):
 		m.helpOffset = max(0, m.helpOffset-1)
-	case "down", "j":
+	case key.Matches(msg, m.keys.Down):
 		m.helpOffset = min(m.helpMaxOffset(), m.helpOffset+1)
-	case "pgup", "b":
+	case msg.String() == "pgup", msg.String() == "b":
 		m.helpOffset = max(0, m.helpOffset-m.helpPageSize())
-	case "pgdown", "f", " ":
+	case msg.String() == "pgdown", msg.String() == "f", msg.String() == " ":
 		m.helpOffset = min(m.helpMaxOffset(), m.helpOffset+m.helpPageSize())
-	case "home", "g":
+	case msg.String() == "home", msg.String() == "g":
 		m.helpOffset = 0
-	case "end", "G":
+	case msg.String() == "end", msg.String() == "G":
 		m.helpOffset = m.helpMaxOffset()
 	}
 	return m, nil
@@ -2035,6 +2079,7 @@ func (m Model) reload() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.cfg = cfg
+	m.keys = KeyMapForStyle(cfg.Settings.KeyStyle)
 	m.builder = ssh.NewBuilder(cfg.Settings.SSHBinary, m.cfgPath)
 	m.sshErr = m.builder.Err
 	m.sessions = session.Discover(cfg.Settings.TmuxBinary, m.cfgPath, cfg.Settings.SessionSocket)

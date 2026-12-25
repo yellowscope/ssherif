@@ -38,6 +38,14 @@ func (c *Config) Normalize() (bool, error) {
 		c.Settings.SessionSocket = DefaultSessionSocket
 		changed = true
 	}
+	if c.Settings.KeyStyle == "" {
+		c.Settings.KeyStyle = DefaultKeyStyle
+		changed = true
+	}
+	if c.Settings.TypeToSearch == "" {
+		c.Settings.TypeToSearch = DefaultTypeToSearch
+		changed = true
+	}
 	if trimmed := strings.TrimSpace(c.Settings.SSHBinary); trimmed != c.Settings.SSHBinary {
 		c.Settings.SSHBinary = trimmed
 		changed = true
@@ -191,6 +199,18 @@ func (c *Config) Validate() error {
 	}
 	if strings.TrimSpace(c.Settings.SessionSocket) == "" {
 		return fmt.Errorf("sessionSocket must not be empty")
+	}
+	switch c.Settings.KeyStyle {
+	case KeyStyleCtrl, KeyStyleSingle:
+	default:
+		return fmt.Errorf("unsupported keyStyle %q (use %q or %q)",
+			c.Settings.KeyStyle, KeyStyleCtrl, KeyStyleSingle)
+	}
+	switch c.Settings.TypeToSearch {
+	case TypeToSearchAuto, TypeToSearchOn, TypeToSearchOff:
+	default:
+		return fmt.Errorf("unsupported typeToSearch %q (use %q, %q, or %q)",
+			c.Settings.TypeToSearch, TypeToSearchAuto, TypeToSearchOn, TypeToSearchOff)
 	}
 	for _, setting := range []struct {
 		name  string
