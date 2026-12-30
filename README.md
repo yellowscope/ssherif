@@ -122,7 +122,10 @@ ssherif sessions attach web
 
 Sessions ignore `settings.sessionMode`; they only require tmux. `sessions attach`
 accepts the row index, exact session name, or server ID (newest session). Use
-`Ctrl+]` to detach and keep the session running.
+`Ctrl+]` to detach and keep the session running. Detaching from a session
+started on the command line (`--tmux`, `servers connect`, or `sessions attach`)
+opens the SSHerif TUI instead of returning to the shell; scripted, non-terminal
+invocations still exit normally.
 
 Back up, export, and import the config:
 
@@ -324,7 +327,8 @@ alone).
 - Type `exit` or `Ctrl+D` in the remote shell to end the connection.
 - Press `Ctrl+O` to attach to, kill (`Ctrl+X`), or refresh (`Ctrl+R`) live
   sessions. In the session picker, `Ctrl+N` starts a new session.
-- Connecting to a server that already has sessions lets you pick one.
+- Connecting to a server that already has sessions opens a picker: choose an
+  existing session or **New session** (default is the newest live session).
 - Quitting asks whether to keep sessions running or kill them.
 
 Set `settings.sessionMode` in the Settings screen (`Ctrl+S`) or config: `auto` uses

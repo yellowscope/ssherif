@@ -1988,7 +1988,10 @@ func (m Model) viewSessionChoice() string {
 // hit-testing mirrors this layout.
 func (m Model) sessionChoiceDialogLines(choice *sessionChoice) []string {
 	inner := m.choiceInnerWidth()
-	lines := []string{m.styles.ModalTitle.Render(m.truncate("Reconnect to "+choice.DisplayName, inner))}
+	lines := []string{
+		m.styles.ModalTitle.Render(m.truncate(choice.DisplayName, inner)),
+		"",
+	}
 	return append(lines, m.sessionChoiceBody(choice, inner, true)...)
 }
 
@@ -2000,56 +2003,79 @@ func (m Model) choiceListHeight() int {
 	return max(1, m.h()-12)
 }
 
-// sessionChoiceBody renders the shared content for the modal and its
+// sessionChoiceRowCount includes the trailing "New session" action row.
+func sessionChoiceRowCount(choice *sessionChoice) int {
+	if choice == nil {
+		return 1
+	}
+	return len(choice.Sessions) + 1
+}
+
+// sessionChoiceBody renders the shared rows for the modal and the
 // small-terminal page fallback.
 func (m Model) sessionChoiceBody(choice *sessionChoice, width int, showHint bool) []string {
-	subtitle := choice.Target
-	if subtitle == "" {
-		subtitle = "live sessions"
-	}
-	subtitle += "  ·  " + plural(len(choice.Sessions), "live session")
-	lines := []string{
-		m.styles.Subtle.Render(m.truncate(subtitle, width)),
-		"",
-	}
+	total := sessionChoiceRowCount(choice)
+	labels := sessionChoiceLabels(choice.Sessions)
+	maxRows := max(1, min(total, m.choiceListHeight()))
+	start := windowStart(m.choiceCursor, total, maxRows)
+	end := min(total, start+maxRows)
 
-	maxRows := max(1, min(len(choice.Sessions), m.choiceListHeight()))
-	start := windowStart(m.choiceCursor, len(choice.Sessions), maxRows)
-	end := min(len(choice.Sessions), start+maxRows)
+	lines := make([]string, 0, end-start+2)
 	for i := start; i < end; i++ {
-		lines = append(lines, m.sessionChoiceRow(choice.Sessions[i], i == m.choiceCursor, width))
+		if i < len(choice.Sessions) {
+			lines = append(lines, m.sessionChoiceRow(labels[i], i == m.choiceCursor, width))
+		} else {
+			lines = append(lines, m.sessionChoiceNewRow(i == m.choiceCursor, width))
+		}
 	}
 
 	if showHint {
 		lines = append(lines, "",
-			m.styles.Faint.Render(m.truncate("↑↓/jk move   enter attach   "+m.keys.New.Help().Key+" new   esc cancel", width)))
+			m.styles.Faint.Render(m.truncate("↑↓/jk move   enter select   esc cancel", width)))
 	}
 	return lines
 }
 
-func (m Model) sessionChoiceRow(info session.Info, selected bool, width int) string {
-	mark := m.styles.Faint.Render("○")
-	if info.Attached {
-		mark = m.styles.StatusUp.Render("●")
+// sessionChoiceLabels keeps rows short, only appending the tmux session name
+// when two live sessions share a display label.
+func sessionChoiceLabels(infos []session.Info) []string {
+	counts := make(map[string]int, len(infos))
+	for _, info := range infos {
+		counts[info.DisplayName()]++
 	}
+	labels := make([]string, len(infos))
+	for i, info := range infos {
+		label := info.DisplayName()
+		if counts[label] > 1 && info.Name != "" {
+			label = fmt.Sprintf("%s (%s)", label, info.Name)
+		}
+		labels[i] = label
+	}
+	return labels
+}
+
+func (m Model) sessionChoiceRow(label string, selected bool, width int) string {
 	nameStyle := m.styles.Server
 	if selected {
 		nameStyle = m.styles.Selected
 	}
-	right := ""
-	if age := sessionAge(info.Created); age != "" {
-		right = m.styles.Faint.Render("started " + age)
+	return m.truncate(m.cursorCell(selected)+nameStyle.Render(label), width)
+}
+
+func (m Model) sessionChoiceNewRow(selected bool, width int) string {
+	style := m.styles.Details
+	if selected {
+		style = m.styles.Selected
 	}
-	left := m.cursorCell(selected) + mark + " " + nameStyle.Render(info.DisplayName())
-	return m.truncate(m.lineLR(left, right, width), width)
+	return m.truncate(m.cursorCell(selected)+style.Render("New session"), width)
 }
 
 func (m Model) sessionChoicePage(choice *sessionChoice) string {
 	body := m.sessionChoiceBody(choice, m.w(), false)
 	footer := m.footer([]hint{
-		{"↑↓/jk", "move"}, {"enter", "attach"}, {m.keys.New.Help().Key, "new"}, {"esc", "cancel"},
+		{"↑↓/jk", "move"}, {"enter", "select"}, {"esc", "cancel"},
 	})
-	return m.page("Reconnect", "", strings.Join(body, "\n"), footer)
+	return m.page(choice.DisplayName, "", strings.Join(body, "\n"), footer)
 }
 
 func (m Model) viewConfirmQuit() string {

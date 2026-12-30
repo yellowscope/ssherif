@@ -138,7 +138,8 @@ func (m Model) helpSections() []helpSection {
 				hp("With tmux, SSHerif runs each connection in a separate tmux server, so sessions keep running while you work in SSHerif. These keys work in SSHerif's screens, not inside the session."),
 				hk(key(m.keys.Sessions), "Open the Sessions screen to attach, kill, or refresh live sessions."),
 				hk(key(m.keys.Kill), "In the Sessions screen, kill the selected session."),
-				hn(fmt.Sprintf("If a server already has live sessions, opening it shows a picker: Enter attaches, %s starts a new session, Esc cancels.", key(m.keys.New))),
+				hn("If a server already has live sessions, opening it shows a picker: choose an existing session or New session, Enter to confirm, Esc cancels."),
+				hn("Detaching from a session started on the command line opens the SSHerif TUI instead of returning to the shell."),
 			},
 		},
 		{

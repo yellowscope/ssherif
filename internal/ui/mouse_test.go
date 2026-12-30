@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -306,6 +307,40 @@ func TestSessionChoiceMouseSelectsThenAttaches(t *testing.T) {
 	m = clickXY(m, g.contentX+1, g.rowsTop+1)
 	if m.mode != ModeBrowse || m.sessionChoice != nil {
 		t.Fatalf("second click did not attach: mode=%v choice=%v", m.mode, m.sessionChoice)
+	}
+}
+
+func TestSessionChoiceMouseActivatesNewSessionRow(t *testing.T) {
+	m, logPath := sessionTestModel(t, "")
+	m.width, m.height = 80, 24
+	m.sessionChoice = &sessionChoice{
+		ServerID: "web", DisplayName: "Web", Target: "deploy@web",
+		Sessions: []session.Info{
+			{Name: "ssherif-web", Label: "Web", Created: time.Now()},
+		},
+		Cmd: exec.Command("ssh", "deploy@web"),
+	}
+	m.choiceCursor = 0
+	m.mode = ModeSessionChoice
+
+	g, ok := m.sessionChoiceGeometry()
+	if !ok {
+		t.Fatal("expected reconnect geometry")
+	}
+	m = clickXY(m, g.contentX+1, g.rowsTop+1)
+	if m.choiceCursor != 1 {
+		t.Fatalf("click did not select New session row: cursor = %d", m.choiceCursor)
+	}
+	m = clickXY(m, g.contentX+1, g.rowsTop+1)
+	if m.mode != ModeBrowse || m.sessionChoice != nil {
+		t.Fatalf("second click did not start new session: mode=%v choice=%v", m.mode, m.sessionChoice)
+	}
+	log, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(log), "new-session") {
+		t.Fatalf("expected new-session call, got:\n%s", log)
 	}
 }
 

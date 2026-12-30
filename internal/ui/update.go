@@ -514,7 +514,7 @@ func (m Model) updateSessionChoice(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.choiceCursor--
 		}
 	case key.Matches(msg, m.keys.Down):
-		if m.choiceCursor < len(choice.Sessions)-1 {
+		if m.choiceCursor < len(choice.Sessions) {
 			m.choiceCursor++
 		}
 	case key.Matches(msg, m.keys.Open):
@@ -534,15 +534,15 @@ func (m Model) updateSessionChoice(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// attachChoice opens the selected live session, or starts the pending new
-// session when there is nothing to attach.
+// attachChoice opens the selected live session, or starts a new session when
+// the New session row is selected (or there is nothing to attach).
 func (m Model) attachChoice() (tea.Model, tea.Cmd) {
 	choice := m.sessionChoice
 	if choice == nil {
 		m.mode = ModeBrowse
 		return m, nil
 	}
-	if len(choice.Sessions) == 0 {
+	if len(choice.Sessions) == 0 || m.choiceCursor >= len(choice.Sessions) {
 		m.sessionChoice = nil
 		m.mode = ModeBrowse
 		if choice.Cmd == nil {
@@ -552,9 +552,6 @@ func (m Model) attachChoice() (tea.Model, tea.Cmd) {
 	}
 	if m.choiceCursor < 0 {
 		m.choiceCursor = 0
-	}
-	if m.choiceCursor >= len(choice.Sessions) {
-		m.choiceCursor = len(choice.Sessions) - 1
 	}
 	info := choice.Sessions[m.choiceCursor]
 	m.sessionChoice = nil

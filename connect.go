@@ -134,7 +134,7 @@ func runConnect(opts connectOptions, store credentials.Store) int {
 	if label == "" {
 		label = host
 	}
-	return runSSH(cfg, cfgPath, server, cmd, label, opts.ForceTmux, opts.Foreground)
+	return runSSH(cfg, cfgPath, server, cmd, label, opts.ForceTmux, opts.Foreground, store)
 }
 
 // prepareAdhocServer reuses a saved server when one matches. When save is set
@@ -307,7 +307,7 @@ func selectConnectionMode(mode string, forceTmux, foreground, tmuxAvailable bool
 	}
 }
 
-func runSSH(cfg *config.Config, cfgPath string, server config.Server, cmd *exec.Cmd, label string, forceTmux, foreground bool) int {
+func runSSH(cfg *config.Config, cfgPath string, server config.Server, cmd *exec.Cmd, label string, forceTmux, foreground bool, store credentials.Store) int {
 	var mgr *session.Manager
 	tmuxAvailable := false
 	if !foreground && (forceTmux || cfg.Settings.SessionMode != config.SessionModeSingle) {
@@ -348,7 +348,8 @@ func runSSH(cfg *config.Config, cfgPath string, server config.Server, cmd *exec.
 		fmt.Fprintln(os.Stderr, "ssherif:", err)
 		return 1
 	}
-	return runProcess(attach)
+	code := runProcess(attach)
+	return finishCLIAttach(mgr, name, label, cfg, cfgPath, store, code)
 }
 
 func runProcess(cmd *exec.Cmd) int {

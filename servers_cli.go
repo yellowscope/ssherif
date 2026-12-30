@@ -241,7 +241,7 @@ func serversConnect(args []string, store credentials.Store) int {
 	if label == "" {
 		label = server.Host
 	}
-	return runSSH(cfg, cfgPath, server, cmd, label, flags["tmux"], flags["foreground"])
+	return runSSH(cfg, cfgPath, server, cmd, label, flags["tmux"], flags["foreground"], store)
 }
 
 func resolveSavedServer(cfg *config.Config, arg string) (config.ServerRef, error) {

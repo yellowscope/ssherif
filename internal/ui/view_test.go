@@ -467,9 +467,14 @@ func TestSessionChoiceModalFillsAndFits(t *testing.T) {
 			t.Fatalf("line %d is %d cols, want <= %d", i, w, m.width)
 		}
 	}
-	for _, want := range []string{"Reconnect to Web", "enter attach", "n new", "started"} {
+	for _, want := range []string{"Web", "New session", "enter select", "esc cancel"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("modal missing %q:\n%s", want, out)
+		}
+	}
+	for _, unwanted := range []string{"Reconnect to", "started", "live session"} {
+		if strings.Contains(out, unwanted) {
+			t.Fatalf("modal still contains %q:\n%s", unwanted, out)
 		}
 	}
 }

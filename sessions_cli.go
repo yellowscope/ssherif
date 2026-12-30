@@ -8,10 +8,11 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"ssherif/internal/credentials"
 	"ssherif/internal/session"
 )
 
-func runSessions(args []string) int {
+func runSessions(args []string, store credentials.Store) int {
 	if len(args) == 0 {
 		return sessionsList(nil)
 	}
@@ -19,7 +20,7 @@ func runSessions(args []string) int {
 	case "list":
 		return sessionsList(args[1:])
 	case "attach":
-		return sessionsAttach(args[1:])
+		return sessionsAttach(args[1:], store)
 	}
 	if strings.HasPrefix(args[0], "-") {
 		return sessionsList(args)
@@ -85,7 +86,7 @@ func sessionsList(args []string) int {
 	return 0
 }
 
-func sessionsAttach(args []string) int {
+func sessionsAttach(args []string, store credentials.Store) int {
 	values, flags, _, positionals, err := parseOptions(args,
 		map[string]string{"--config": "config"},
 		map[string]string{"-h": "help", "--help": "help"},
@@ -131,7 +132,8 @@ func sessionsAttach(args []string) int {
 		fmt.Fprintln(os.Stderr, "ssherif:", err)
 		return 1
 	}
-	return runProcess(attach)
+	code := runProcess(attach)
+	return finishCLIAttach(mgr, info.Name, info.DisplayName(), cfg, cfgPath, store, code)
 }
 
 func resolveSessionTarget(infos []session.Info, arg string) (session.Info, error) {

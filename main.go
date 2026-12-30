@@ -7,16 +7,9 @@ import (
 	"io"
 	"os"
 	"strings"
-	"time"
-
-	tea "charm.land/bubbletea/v2"
 
 	"ssherif/internal/config"
 	"ssherif/internal/credentials"
-	"ssherif/internal/probe"
-	"ssherif/internal/session"
-	"ssherif/internal/ssh"
-	"ssherif/internal/ui"
 	"ssherif/internal/version"
 )
 
@@ -38,7 +31,7 @@ func run(args []string, store credentials.Store) int {
 		case "groups":
 			return runGroups(args[1:])
 		case "sessions":
-			return runSessions(args[1:])
+			return runSessions(args[1:], store)
 		case "config":
 			return runConfig(args[1:], store)
 		case "update":
@@ -91,19 +84,7 @@ func run(args []string, store credentials.Store) int {
 		return 1
 	}
 
-	timeout := time.Duration(cfg.Settings.ProbeTimeoutMS) * time.Millisecond
-	prober := probe.New(timeout, cfg.Settings.ProbeConcurrency)
-	model := ui.New(ui.Options{
-		Config:     cfg,
-		ConfigPath: cfgPath,
-		Created:    created,
-		Store:      store,
-		Prober:     prober,
-		Builder:    ssh.NewBuilder(cfg.Settings.SSHBinary, cfgPath),
-		Sessions:   session.Discover(cfg.Settings.TmuxBinary, cfgPath, cfg.Settings.SessionSocket),
-	})
-
-	if _, err := tea.NewProgram(model).Run(); err != nil {
+	if err := runTUI(cfg, cfgPath, store, created, ""); err != nil {
 		fmt.Fprintln(os.Stderr, "ssherif:", err)
 		return 1
 	}

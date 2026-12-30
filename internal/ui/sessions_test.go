@@ -122,6 +122,58 @@ func TestSessionAttachReturnsToBrowse(t *testing.T) {
 	}
 }
 
+func TestSessionChoiceSelectsNewSessionRow(t *testing.T) {
+	m, logPath := sessionTestModel(t, "")
+	info := session.Info{
+		Name: "ssherif-web", ServerID: "web", Label: "Web box",
+		Target: "deploy@example", Created: time.Unix(1700000000, 0),
+	}
+	m.sessionChoice = &sessionChoice{
+		ServerID: "web", DisplayName: "Web box", Target: "deploy@example",
+		Sessions: []session.Info{info},
+		Cmd:      exec.Command("ssh", "deploy@example"),
+	}
+	m.choiceCursor = 0
+	m.mode = ModeSessionChoice
+
+	updated, _ := m.updateSessionChoice(press("down"))
+	m = updated.(Model)
+	if m.choiceCursor != 1 {
+		t.Fatalf("cursor = %d, want New session row", m.choiceCursor)
+	}
+	updated, _ = m.updateSessionChoice(press("down"))
+	m = updated.(Model)
+	if m.choiceCursor != 1 {
+		t.Fatalf("cursor = %d, should stay on New session row", m.choiceCursor)
+	}
+	updated, _ = m.updateSessionChoice(press("enter"))
+	m = updated.(Model)
+	if m.mode != ModeBrowse || m.sessionChoice != nil {
+		t.Fatalf("new row: mode=%v choice=%#v", m.mode, m.sessionChoice)
+	}
+	log, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(log), "new-session") {
+		t.Fatalf("expected new-session call, got:\n%s", log)
+	}
+}
+
+func TestSessionChoiceLabelsDisambiguateDuplicates(t *testing.T) {
+	labels := sessionChoiceLabels([]session.Info{
+		{Name: "ssherif-web", Label: "Web"},
+		{Name: "ssherif-web-2", Label: "Web"},
+		{Name: "ssherif-db", Label: "DB"},
+	})
+	want := []string{"Web (ssherif-web)", "Web (ssherif-web-2)", "DB"}
+	for i := range want {
+		if labels[i] != want[i] {
+			t.Fatalf("labels = %#v, want %#v", labels, want)
+		}
+	}
+}
+
 func TestSessionChoiceAttachAndNew(t *testing.T) {
 	m, logPath := sessionTestModel(t, "")
 	info := session.Info{

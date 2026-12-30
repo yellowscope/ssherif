@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"os/exec"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
@@ -92,6 +93,7 @@ type Options struct {
 	Config     *config.Config
 	ConfigPath string
 	Created    bool
+	Notice     string
 	Store      credentials.Store
 	Prober     *probe.Prober
 	Builder    *ssh.Builder
@@ -197,6 +199,9 @@ func New(opts Options) Model {
 	m.applyTheme(true)
 	m.refreshTags()
 	m.rebuildRows()
+	if notice := strings.TrimSpace(opts.Notice); notice != "" {
+		m.notice = notice
+	}
 	if opts.Created {
 		m.notice = fmt.Sprintf("Created a new config at %s", opts.ConfigPath)
 	}

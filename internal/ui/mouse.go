@@ -557,7 +557,7 @@ type sessionChoiceGeometry struct {
 }
 
 // sessionChoiceGeometry mirrors the centered reconnect dialog so clicks land on
-// the rendered rows.
+// the rendered rows, including the trailing New session row.
 func (m Model) sessionChoiceGeometry() (sessionChoiceGeometry, bool) {
 	if m.sessionChoice == nil || m.w() < 52 || m.h() < 18 {
 		return sessionChoiceGeometry{}, false
@@ -577,11 +577,12 @@ func (m Model) sessionChoiceGeometry() (sessionChoiceGeometry, bool) {
 	x := max(0, (m.w()-dialogW)/2)
 	y := max(0, (m.h()-dialogH)/2)
 
-	// lines = [title, subtitle, blank, rows..., blank, hint]
-	const rowsStart = 3
-	maxRows := max(1, min(len(m.sessionChoice.Sessions), m.choiceListHeight()))
-	start := windowStart(m.choiceCursor, len(m.sessionChoice.Sessions), maxRows)
-	height := min(len(m.sessionChoice.Sessions), start+maxRows) - start
+	// lines = [title, blank, rows..., blank, hint]
+	const rowsStart = 2
+	total := sessionChoiceRowCount(m.sessionChoice)
+	maxRows := max(1, min(total, m.choiceListHeight()))
+	start := windowStart(m.choiceCursor, total, maxRows)
+	height := min(total, start+maxRows) - start
 
 	return sessionChoiceGeometry{
 		contentX:     x + 3,
@@ -597,7 +598,7 @@ func (m Model) mouseSessionChoiceClick(x, y int) (tea.Model, tea.Cmd) {
 	if !ok || x < g.contentX || x >= g.contentX+g.contentWidth {
 		return m, nil
 	}
-	idx, ok := rowAtY(y, g.rowsTop, g.rowsHeight, g.start, len(m.sessionChoice.Sessions))
+	idx, ok := rowAtY(y, g.rowsTop, g.rowsHeight, g.start, sessionChoiceRowCount(m.sessionChoice))
 	if !ok {
 		return m, nil
 	}
@@ -612,13 +613,14 @@ func (m Model) mouseMoveChoiceCursor(button tea.MouseButton) {
 	if m.sessionChoice == nil {
 		return
 	}
+	maxCursor := len(m.sessionChoice.Sessions)
 	switch button {
 	case tea.MouseWheelUp:
 		if m.choiceCursor > 0 {
 			m.choiceCursor--
 		}
 	case tea.MouseWheelDown:
-		if m.choiceCursor < len(m.sessionChoice.Sessions)-1 {
+		if m.choiceCursor < maxCursor {
 			m.choiceCursor++
 		}
 	}
