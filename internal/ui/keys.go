@@ -25,6 +25,10 @@ type KeyMap struct {
 	Reload         key.Binding
 	Sessions       key.Binding
 	Settings       key.Binding
+	AI             key.Binding
+	AITechnical    key.Binding
+	Watch          key.Binding
+	Keys           key.Binding
 	Help           key.Binding
 	Quit           key.Binding
 
@@ -79,7 +83,11 @@ func KeyMapForStyle(style string) KeyMap {
 		Reload:         action([]string{"R"}, []string{"ctrl+l"}, "R", "ctrl+l", "reload config"),
 		Sessions:       action([]string{"s"}, []string{"ctrl+o"}, "s", "ctrl+o", "sessions"),
 		Settings:       action([]string{"S"}, []string{"ctrl+s"}, "S", "ctrl+s", "settings"),
-		Help:           action([]string{"?"}, []string{"f1"}, "?", "F1", "help"),
+		AI:             action([]string{"A"}, []string{"ctrl+y"}, "A", "ctrl+y", "AI assistant"),
+		AITechnical:    key.NewBinding(key.WithKeys("ctrl+t"), key.WithHelp("ctrl+t", "technical breakdown")),
+		Watch:          key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "watch")),
+		Keys:           action([]string{"f1"}, []string{"f1"}, "F1", "F1", "keys"),
+		Help:           action([]string{"f2", "?"}, []string{"f2"}, "F2", "F2", "manual"),
 		Quit:           action([]string{"q", "ctrl+c"}, []string{"ctrl+q", "ctrl+c"}, "q", "ctrl+q", "quit"),
 		New:            action([]string{"n"}, []string{"ctrl+n"}, "n", "ctrl+n", "new"),
 		Kill:           action([]string{"x", "d"}, []string{"ctrl+x"}, "x", "ctrl+x", "kill"),
@@ -104,6 +112,6 @@ func (k KeyMap) FullHelp() [][]key.Binding {
 		{k.Up, k.Down, k.Open, k.ForegroundOpen, k.Back},
 		{k.Search, k.Tags, k.Refresh, k.Reload, k.Sessions},
 		{k.AddServer, k.AddGroup, k.ImportHosts, k.Edit, k.Delete, k.Password, k.Credentials, k.BrowseKeys},
-		{k.Settings, k.Help, k.Quit},
+		{k.Settings, k.AI, k.Keys, k.Help, k.Quit},
 	}
 }

@@ -22,6 +22,7 @@ const (
 	DefaultTmuxBinary       = "tmux"
 	DefaultKeyStyle         = KeyStyleCtrl
 	DefaultTypeToSearch     = TypeToSearchAuto
+	DefaultAIKeyRef         = "ai:api-key"
 )
 
 const (
@@ -59,15 +60,32 @@ type Credential struct {
 }
 
 type Settings struct {
-	ProbeMode        string `json:"probeMode,omitempty"`
-	ProbeTimeoutMS   int    `json:"probeTimeoutMs,omitempty"`
-	ProbeConcurrency int    `json:"probeConcurrency,omitempty"`
-	SessionMode      string `json:"sessionMode,omitempty"`
-	SessionSocket    string `json:"sessionSocket,omitempty"`
-	SSHBinary        string `json:"sshBinary,omitempty"`
-	TmuxBinary       string `json:"tmuxBinary,omitempty"`
-	KeyStyle         string `json:"keyStyle,omitempty"`
-	TypeToSearch     string `json:"typeToSearch,omitempty"`
+	ProbeMode             string `json:"probeMode,omitempty"`
+	ProbeTimeoutMS        int    `json:"probeTimeoutMs,omitempty"`
+	ProbeConcurrency      int    `json:"probeConcurrency,omitempty"`
+	SessionMode           string `json:"sessionMode,omitempty"`
+	SessionSocket         string `json:"sessionSocket,omitempty"`
+	SSHBinary             string `json:"sshBinary,omitempty"`
+	TmuxBinary            string `json:"tmuxBinary,omitempty"`
+	KeyStyle              string `json:"keyStyle,omitempty"`
+	TypeToSearch          string `json:"typeToSearch,omitempty"`
+	AIBaseURL             string `json:"aiBaseUrl,omitempty"`
+	AIModel               string `json:"aiModel,omitempty"`
+	AIKeyRef              string `json:"aiKeyRef,omitempty"`
+	AIAutoApproveReadOnly bool   `json:"aiAutoApproveReadOnly,omitempty"`
+	AIAuditLog            bool   `json:"aiAuditLog"`
+}
+
+// UnmarshalJSON defaults aiAuditLog to true when the field is omitted from an
+// older config, while preserving an explicit false.
+func (s *Settings) UnmarshalJSON(data []byte) error {
+	type settingsAlias Settings
+	decoded := settingsAlias{AIAuditLog: true}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*s = Settings(decoded)
+	return nil
 }
 
 // TypeToSearchEnabled reports whether typing a printable character in browse
@@ -127,6 +145,8 @@ func New() *Config {
 			SessionSocket:    DefaultSessionSocket,
 			KeyStyle:         DefaultKeyStyle,
 			TypeToSearch:     DefaultTypeToSearch,
+			AIKeyRef:         DefaultAIKeyRef,
+			AIAuditLog:       true,
 		},
 		Credentials: []Credential{},
 		Servers:     []Server{},

@@ -190,6 +190,72 @@ func TestCreateBuildsDetachedCommand(t *testing.T) {
 	}
 }
 
+func TestParseListIncludesKind(t *testing.T) {
+	infos := parseList("ssherif-ai-web\t0\tweb\tWeb box\tdeploy@example\t1700000000\tai\n")
+	if len(infos) != 1 || infos[0].Kind != KindAI || !infos[0].IsAI() {
+		t.Fatalf("infos = %#v", infos)
+	}
+	legacy := parseList("ssherif-web\t0\tweb\tWeb box\tdeploy@example\t1700000000\n")
+	if len(legacy) != 1 || legacy[0].Kind != KindUser || legacy[0].IsAI() {
+		t.Fatalf("legacy infos = %#v", legacy)
+	}
+}
+
+func TestLocalShellCommandUsesShellAndHome(t *testing.T) {
+	t.Setenv("SHELL", "/bin/test-shell")
+	cmd := LocalShellCommand()
+	if len(cmd.Args) == 0 || cmd.Args[0] != "/bin/test-shell" {
+		t.Fatalf("args = %#v", cmd.Args)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Dir != home {
+		t.Fatalf("dir = %q, want %q", cmd.Dir, home)
+	}
+	t.Setenv("SHELL", "")
+	if got := LocalShellPath(); got != "sh" {
+		t.Fatalf("fallback shell = %q, want sh", got)
+	}
+}
+
+func TestCreateWithOptionsAISession(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake tmux")
+	}
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "calls.log")
+	script := filepath.Join(dir, "tmux")
+	body := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + logPath + "\nexit 0\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(script, "test-socket")
+	info, err := m.CreateWithOptions("web", "Web box", "deploy@example.com", exec.Command("ssh", "deploy@example.com"), CreateOptions{Kind: KindAI})
+	if err != nil {
+		t.Fatalf("CreateWithOptions: %v", err)
+	}
+	if info.Name != "ssherif-ai-web" || info.Kind != KindAI {
+		t.Fatalf("info = %#v", info)
+	}
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := string(data)
+	for _, want := range []string{
+		"new-session -d -s ssherif-ai-web",
+		"@ssherif_kind ai",
+		"set-option -t ssherif-ai-web status-left",
+		"SSHerif AI",
+	} {
+		if !strings.Contains(calls, want) {
+			t.Errorf("calls missing %q:\n%s", want, calls)
+		}
+	}
+}
+
 func TestParseListCreatedZero(t *testing.T) {
 	infos := parseList("s\t0\tid\tlabel\ttarget\t\n")
 	if len(infos) != 1 {

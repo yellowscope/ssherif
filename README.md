@@ -211,11 +211,18 @@ search is controlled separately by **Type to search** / `settings.typeToSearch`
 | `Ctrl+K` | Manage saved credentials |
 | `Ctrl+R` / `Ctrl+L` | Refresh status / reload config |
 | `Ctrl+O` | Live sessions: attach, kill, refresh |
-| `Ctrl+S` | Settings: key style, session mode, and SSH/tmux executables |
+| `Ctrl+Y` | AI assistant for the selected server (single-key style: `A`; shown once configured) |
+| `Ctrl+S` | Settings: key style, session mode, AI endpoint/audit, and SSH/tmux executables |
 | `Ctrl+]` | Detach a live session (keeps it running) |
-| `F1` | Manual and key reference |
+| `F1` | All shortcuts available on the current page |
+| `F2` | Full manual and key reference |
 | `Ctrl+Q` / `Ctrl+C` | Quit |
 | Mouse click / wheel | Select or open a row / scroll lists |
+
+The footer always reserves space for `F1 keys`, even on narrow terminals.
+Other hints are trimmed as needed; press `F1` from any screen or dialog to see
+every shortcut for that current page, and `F2` for the full manual. In
+single-key style, `?` also opens the manual.
 
 Dialogs use `↑`/`↓` (or `j`/`k`) and `Enter`, with `Esc` to cancel. Hold `Shift`
 while dragging to use your terminal's native text selection.
@@ -335,6 +342,87 @@ Set `settings.sessionMode` in the Settings screen (`Ctrl+S`) or config: `auto` u
 tmux when available, `tmux` requires it, and `single` always uses foreground
 ssh. Windows has no tmux, so `auto` behaves like `single` there.
 
+## Local shell
+
+A built-in **Local shell** row appears at the top level of Browse (and in
+search results). Press `Enter` to open a local tmux shell on this machine using
+`$SHELL` in your home directory — no SSH connection is involved. Existing local
+shells appear in the normal session picker and Sessions screen with a `[local]`
+badge, so attach/detach/kill behave like other tmux sessions.
+
+You can target Local shell with the AI assistant (`Ctrl+Y`); commands run on
+your local machine and are recorded in the AI audit log with the local target.
+Local shell requires tmux.
+
+## AI assistant (experimental)
+
+With tmux available and an OpenAI-compatible endpoint configured, SSHerif can
+ask a model to inspect the selected server and run shell commands in a
+dedicated AI tmux session. AI shortcuts and hints only appear once tmux, the
+endpoint/model, and an API key are set up; Settings remains available so you
+can configure them.
+
+- Press `Ctrl+Y` (or `A` in single-key style) on a server in Browse, on the
+  built-in **Local shell** row, or on a live session in the Sessions screen, to
+  open the AI overlay.
+- Configure `aiBaseUrl`, `aiModel`, `aiKeyRef`, `aiAuditLog`, and
+  `aiAutoApproveReadOnly` in Settings (`Ctrl+S`). The default key reference is
+  `ai:api-key`. Focus **AI key ref** and press `Enter` to set or replace the
+  API key in the OS keychain (masked prompt with confirmation); the key never
+  goes into `config.json`. You can also run `ssherif secret set ai:api-key`, or
+  provide `SSHERIF_AI_API_KEY` (`OPENAI_API_KEY` also works as a fallback).
+- The model can call `list_sessions` and `run_command`. Commands must be
+  single-line and are executed in the AI tmux session named
+  `ssherif-ai-<serverID>`, which has a distinct status bar and an `[AI]` badge
+  in the Sessions screen and `ssherif sessions list`. Normal reconnect pickers
+  skip AI sessions.
+- AI tmux sessions stay open after commands complete, when you close the AI
+  overlay, and when you quit with the default **Keep them running and quit**
+  option, so you can attach later for auditing. Killing an AI session shows an
+  explicit `[AI]` warning, and the quit dialog notes when killing all sessions
+  also ends AI audit sessions; the audit log itself remains.
+- Command output is captured with tmux `pipe-pane`, stripped of ANSI escapes,
+  bounded in size, and timed out with `Ctrl+C` if it runs too long.
+- **AI audit log** defaults to **On** and appends JSON Lines records to
+  `ai-audit.log` next to `config.json` (timestamp, server, session, command,
+  status, duration, bounded output, truncation metadata, error). Set
+  **AI audit log** to **Off** in Settings to disable creating or writing the
+  file. Audit output can contain sensitive data, so disable it if needed.
+- By default every command asks for approval: **Approve**, **Deny**, **Edit**,
+  **Always**, or **Explain**. **Always** only auto-approves commands on the
+  conservative read-only allowlist; destructive patterns are flagged and still
+  require approval.
+- Every approval dialog automatically generates a brief three-line summary
+  (what it does, why, risk) inline without blocking `Approve / Deny / Edit /
+  Always`; the labels are bold/accented with aligned wrapping. Acting early
+  cancels the explain request. **Explain** retries or regenerates the summary,
+  and `Ctrl+T` fetches a structured technical breakdown on demand and toggles
+  back to the summary; both are cached per pending command.
+- The assistant works iteratively when a request needs investigation: it can
+  keep proposing diagnostic commands within the same turn, and approval dialogs
+  show its brief finding/rationale above the command. When it needs a decision
+  it offers **Continue** / **Stop**; hitting the step cap (default 8 steps per
+  batch) offers the same Continue/Stop checkpoint instead of failing.
+- Final answers are prompted to stay scannable (short plain summary plus at
+  most three bullets). In the overlay, `Ctrl+T` toggles the latest final answer
+  between the summary and an on-demand technical breakdown.
+- Inside the overlay, `Ctrl+O` attaches to the AI session so you can watch it;
+  the turn resumes after you detach with `Ctrl+]`. `Esc` closes and cancels the
+  current turn.
+- If the server needs interactive login (such as an unsaved password or key
+  passphrase), SSHerif shows an `AI session needs login` instruction screen.
+  Press `Enter` to connect, complete the login in the AI tmux session, then
+  press `Ctrl+]` to return; the pending prompt/command resumes automatically.
+  `Esc` backs out to the needs-login overlay, where `Ctrl+O` reopens the
+  instructions.
+- Closing the AI overlay with `Esc` asks what to do with a live AI session:
+  **Close AI session and close** (default, kills only the AI tmux connection;
+  the audit log remains), **Keep AI session running and close**, or **Stay in
+  AI Assistant**. If no AI session is running, the overlay closes immediately.
+
+The AI feature is experimental and purely additive: without an endpoint
+configured, the rest of SSHerif works exactly as before.
+
 ## Availability checks
 
 The status dot comes from a lightweight TCP dial to `host:port`, with
@@ -348,10 +436,16 @@ or proxies yet, so use real hostnames for accurate status. Press `Ctrl+R` to ref
 
 ## Settings
 
-Press `Ctrl+S` to change the key style, type to search, session mode, and the
-`ssh`/`tmux` executables. Blank values look up the command in `PATH`; a path or
+Press `Ctrl+S` to change the key style, type to search, session mode, AI
+endpoint, key reference, AI audit log, auto-approval, and the `ssh`/`tmux`
+executables. Blank values look up the command in `PATH`; a path or
 `~/`/`$VAR` value is used directly. Values apply immediately and are saved to
-the config.
+the config. AI is enabled when tmux is available and both `aiBaseUrl` and
+`aiModel` are set with an API key available.
+
+**Warning:** AI features are experimental. AI can propose and run commands that
+change or delete data; review every command carefully before approving.
+Settings shows this warning directly above the AI fields.
 
 ## License
 

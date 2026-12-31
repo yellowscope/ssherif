@@ -50,6 +50,7 @@ func (m Model) helpSections() []helpSection {
 	quitKey := key(m.keys.Quit)
 	foregroundKey := key(m.keys.ForegroundOpen)
 	sessionsKey := key(m.keys.Sessions)
+	aiKey := key(m.keys.AI)
 	typeToSearch := m.cfg.Settings.TypeToSearchEnabled()
 	overviewMove := "move with the arrows or j/k"
 	moveKey := "↑↓/jk"
@@ -61,12 +62,35 @@ func (m Model) helpSections() []helpSection {
 		upKey = "←"
 		searchHint = "Search names, hosts, users, descriptions, tags, groups and credentials. Start with # to search tags only. Typing starts a search; Esc clears it."
 	}
+	aiItems := []helpItem{}
+	if m.aiReady {
+		aiItems = append(aiItems,
+			hp("With tmux and an OpenAI-compatible endpoint configured, SSHerif can ask a model to inspect the selected server and run commands in a dedicated AI tmux session."),
+			hk(aiKey, "Open the AI overlay for the selected server, Local shell, or selected live session in the Sessions screen."),
+			hk("Ctrl+O", "In the AI overlay, attach to its AI tmux session to watch; the turn pauses until you detach with Ctrl+]."),
+			hn("If login needs interactive input (missing saved password, key passphrase, or host-key prompt), SSHerif shows an AI session needs login screen: Enter connects, complete login in the tmux session, then Ctrl+] returns to the AI overlay and resumes the pending prompt/command automatically. Esc backs out; Ctrl+O reopens the instructions."),
+			hn("Closing the AI overlay with Esc prompts Close AI session (default; only the AI tmux connection is killed and the audit log remains), Keep AI session running, or Stay. With no live AI session the overlay closes immediately."),
+			hk("Enter", "Send a prompt, or choose an approval option. In the overlay Esc closes and cancels the current turn."),
+			hn("Approval options: Approve, Deny, Edit, Always, and Explain. A short What/Why/Risk summary loads automatically without blocking approval; Explain retries/regenerates it and Ctrl+T toggles an on-demand technical breakdown. Labels are highlighted and wrapped cleanly. Final answers are prompted to be short summaries with at most three bullets; Ctrl+T toggles a technical breakdown of the latest answer."),
+			hn("Commands are proposed by the model. SSHerif auto-runs none by default; Always auto-approves only the read-only allowlist. Destructive patterns are flagged."),
+			hn("For multi-step investigations the assistant continues within the same turn, shows a brief finding above each approval, and offers Continue/Stop when it needs a decision or reaches the step limit. Continue extends the same turn; Stop returns a brief summary."),
+			hn("AI sessions are named ssherif-ai-<server>, have a distinct status bar, show an [AI] badge in Sessions and sessions list, and are skipped by the normal reconnect picker."),
+			hn(fmt.Sprintf("Configure AI base URL, model, key reference, audit log, and auto-approve in Settings (%s). Focus AI key ref and press Enter to set or replace the API key in the OS keychain; you can also run ssherif secret set ai:api-key or set SSHERIF_AI_API_KEY.", settingsKey)),
+			hn("AI commands are appended to ai-audit.log next to config.json when AI audit log is On; closing the overlay or quitting keeps AI sessions and the audit log unless you explicitly kill them."),
+		)
+	} else {
+		aiItems = append(aiItems,
+			hp("The experimental AI assistant is not configured yet. In Settings ("+settingsKey+") set AI base URL, AI model, and AI key reference (default ai:api-key), then set the API key in the OS keychain; tmux is also required."),
+			hn("Once configured, the AI overlay shortcut appears in footers and this section lists its controls. AI sessions are named ssherif-ai-<server> and marked [AI]; commands are audited to ai-audit.log when enabled. Approval dialogs auto-load a concise Explain summary (labels highlighted; Explain retries; Ctrl+T technical breakdown); final answers use a short summary with at most three bullets and Ctrl+T toggles a technical breakdown. Multi-step investigations can offer Continue/Stop checkpoints."),
+		)
+	}
 	return []helpSection{
 		{
 			title: "Overview",
 			items: []helpItem{
 				hp(fmt.Sprintf("SSHerif is a keyboard-driven SSH bookmark manager. Servers live in nested groups; %s, open a group or connect with Enter, and go back with Esc.", overviewMove)),
-				hn(fmt.Sprintf("Press %s at any time to reopen this manual; Esc closes it.", helpKey)),
+				hk(key(m.keys.Keys), "Show every shortcut available on the current page. The footer always reserves space for this key."),
+				hn(fmt.Sprintf("Press %s at any time to open the full manual; Esc closes it.", helpKey)),
 			},
 		},
 		{
@@ -94,6 +118,7 @@ func (m Model) helpSections() []helpSection {
 				hk(reloadKey, "Reload the config from disk, picking up outside edits."),
 				hk(quitKey, "Quit SSHerif (Ctrl+C also works). If sessions are running, you can keep them or kill them."),
 				hn("The mouse works too: click a row to select it, click the selected row to open or connect, and scroll with the wheel."),
+				hn("Local shell is a built-in top-level row: Enter opens a local tmux shell on this machine (your $SHELL in your home directory, no SSH); Ctrl+Y can target it with AI. Normal session pickers, attach/detach, and audit rules apply."),
 				hn(func() string {
 					if typeToSearch {
 						return fmt.Sprintf("Typing a printable character in the branch list starts a search; %s or / opens an empty search.", searchKey)
@@ -143,6 +168,10 @@ func (m Model) helpSections() []helpSection {
 			},
 		},
 		{
+			title: "AI assistant (experimental)",
+			items: aiItems,
+		},
+		{
 			title: "While connected (tmux)",
 			items: []helpItem{
 				hp("These keys work inside the live SSH session."),
@@ -155,11 +184,12 @@ func (m Model) helpSections() []helpSection {
 		{
 			title: "Settings and binaries",
 			items: []helpItem{
-				hk(settingsKey, "Open Settings to choose the key style, type to search, session mode, and the ssh and tmux executables. Changes apply immediately and are saved."),
+				hk(settingsKey, "Open Settings to choose the key style, type to search, session mode, AI endpoint/audit settings, and the ssh and tmux executables. Changes apply immediately and are saved."),
 				ht("Auto", "Use tmux when it is installed. Otherwise connections use foreground ssh."),
 				ht("Always", "Use tmux only. If tmux is missing, connecting shows an error."),
 				ht("Never", "Always use foreground ssh. There is no detach; SSHerif returns when ssh exits."),
 				hn("On Windows tmux is unavailable, so Auto behaves like Never."),
+				hn("Warning: AI features are experimental. AI can propose and run commands that change or delete data; review every command carefully before approving."),
 				hn("A bare name such as ssh is looked up in PATH; a path may use ~, $VAR, or be relative to the config file. Leave it blank to use the default."),
 				hn("Each field takes one executable. Put extra SSH options in ~/.ssh/config; SSHerif passes OpenSSH-compatible flags such as -p, -i, and -o IdentitiesOnly=yes."),
 			},
@@ -169,7 +199,8 @@ func (m Model) helpSections() []helpSection {
 			items: []helpItem{
 				ht("Config", m.cfgPath),
 				ht("CLI", "ssherif servers, groups, and sessions manage bookmarks and live connections from a shell; run ssherif help for details."),
-				hn("Passwords are stored in the OS keychain; the JSON config only holds references. Saved credentials (C) can be shared by many servers."),
+				hn("Passwords are stored in the OS keychain; the JSON config only holds references. Saved credentials (C) can be shared by many servers. The AI API key uses the aiKeyRef reference, e.g. ai:api-key."),
+				ht("AI audit log", m.aiAuditLogPath()),
 			},
 		},
 	}

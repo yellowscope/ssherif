@@ -17,6 +17,7 @@ func TestEnteringGroupRefreshesStatus(t *testing.T) {
 	m := testModel(t)
 	m.width, m.height = 80, 24
 	m.probes["web"] = freshUp()
+	m.selectGroup("prod")
 
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(Model)

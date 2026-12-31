@@ -22,6 +22,7 @@ func TestHelpManualCoversWorkflowsAndTmuxDetach(t *testing.T) {
 		"Managing servers",
 		"Forms and pickers",
 		"Live sessions (tmux)",
+		"AI assistant (experimental)",
 		"While connected (tmux)",
 		"Settings and binaries",
 		"Files and data",
@@ -43,6 +44,8 @@ func TestHelpManualCoversWorkflowsAndTmuxDetach(t *testing.T) {
 		"normal ssh process",
 		"persistent session",
 		"bypassing tmux",
+		"ssherif-ai-",
+		"ai:api-key",
 		m.cfgPath,
 	} {
 		if !strings.Contains(plain, want) {
@@ -71,6 +74,7 @@ func TestHelpSectionOrderFollowsWorkflow(t *testing.T) {
 		"Managing servers",
 		"Forms and pickers",
 		"Live sessions (tmux)",
+		"AI assistant (experimental)",
 		"While connected (tmux)",
 		"Settings and binaries",
 		"Files and data",

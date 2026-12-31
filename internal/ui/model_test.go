@@ -78,8 +78,8 @@ func TestBrowsePageKeys(t *testing.T) {
 	})
 	m.width, m.height = 80, 24
 	m.rebuildRows()
-	if len(m.rows) != 60 {
-		t.Fatalf("rows = %d, want 60", len(m.rows))
+	if len(m.rows) != 61 {
+		t.Fatalf("rows = %d, want 61 (60 servers + Local shell)", len(m.rows))
 	}
 
 	page := m.browseListHeight()
@@ -111,7 +111,7 @@ func TestBrowsePageKeys(t *testing.T) {
 
 func TestHierarchicalNavigation(t *testing.T) {
 	m := testModel(t)
-	if len(m.rows) != 1 || m.rows[0].Kind != RowGroup || m.rows[0].GroupID != "prod" {
+	if len(m.rows) != 2 || m.rows[0].Kind != RowGroup || m.rows[0].GroupID != "prod" || m.rows[1].Kind != RowLocal {
 		t.Fatalf("root rows = %#v", m.rows)
 	}
 
@@ -560,8 +560,7 @@ func TestDeleteConfirmNamesServerOnceAndShowsHost(t *testing.T) {
 
 func TestDeleteGroupConfirmSpellsOutCascade(t *testing.T) {
 	m := testModel(t)
-	m.cursor = 0 // Production
-	m.rebuildRows()
+	m.selectGroup("prod") // Production (Local shell is the first root row)
 
 	updated, _ := m.openDeleteConfirm()
 	m = updated.(Model)

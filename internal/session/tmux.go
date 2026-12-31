@@ -27,6 +27,17 @@ const (
 	optionServerID = "@ssherif_server_id"
 	optionLabel    = "@ssherif_label"
 	optionTarget   = "@ssherif_target"
+	optionKind     = "@ssherif_kind"
+
+	KindUser  = "user"
+	KindAI    = "ai"
+	KindLocal = "local"
+
+	// LocalServerID is the reserved identity for the built-in local shell
+	// target. It cannot be generated from a config server slug.
+	LocalServerID    = "@local"
+	LocalDisplayName = "Local shell"
+	LocalTarget      = "local"
 
 	// The dedicated socket lets SSHerif label its own status line without
 	// touching the user's tmux setup. The window title is set separately by
@@ -34,6 +45,7 @@ const (
 	// command, so the window list is dropped: it only added an index and a
 	// command name that are not useful while attached.
 	statusLeft   = " #[bold]SSHerif#[nobold] · tmux session "
+	statusLeftAI = " #[bold]SSHerif AI#[nobold] · agent session "
 	statusRight  = " Ctrl+] detach · Ctrl+D disconnect "
 	statusFormat = "#[align=left]#{status-left}#[align=right]#{status-right}"
 
@@ -46,14 +58,48 @@ const (
 // ErrUnavailable reports that no tmux binary could be found.
 var ErrUnavailable = errors.New("tmux not found in PATH")
 
+// ErrLoginRequired reports that the remote side is waiting for interactive
+// authentication (password, key passphrase, or host-key confirmation).
+var ErrLoginRequired = errors.New("remote session needs interactive login")
+
 // Info describes one live managed session.
 type Info struct {
 	Name     string
 	ServerID string
 	Label    string
 	Target   string
+	Kind     string
 	Attached bool
 	Created  time.Time
+}
+
+// IsAI reports whether this is an experimental AI-operated session.
+func (i Info) IsAI() bool {
+	return i.Kind == KindAI
+}
+
+// IsLocal reports whether this session targets the local machine rather than
+// an SSH server.
+func (i Info) IsLocal() bool {
+	return i.Kind == KindLocal || i.ServerID == LocalServerID
+}
+
+// LocalShellPath returns the interactive shell used for local tmux sessions.
+func LocalShellPath() string {
+	shell := strings.TrimSpace(os.Getenv("SHELL"))
+	if shell == "" {
+		shell = "sh"
+	}
+	return shell
+}
+
+// LocalShellCommand builds the command used to open a local shell in tmux.
+func LocalShellCommand() *exec.Cmd {
+	cmd := exec.Command(LocalShellPath())
+	if home, err := os.UserHomeDir(); err == nil {
+		cmd.Dir = home
+	}
+	return cmd
 }
 
 // DisplayName is the human label shown in the UI, falling back to the tmux
@@ -63,6 +109,16 @@ func (i Info) DisplayName() string {
 		return i.Label
 	}
 	return i.Name
+}
+
+// CreateOptions customizes how a managed session is created.
+type CreateOptions struct {
+	// Kind is KindUser (default) or KindAI.
+	Kind string
+	// NamePrefix overrides the default tmux name prefix ("ssherif-").
+	NamePrefix string
+	// Prefix is an alias for NamePrefix.
+	Prefix string
 }
 
 // Manager owns the lifecycle of sessions on one tmux socket.
@@ -122,6 +178,7 @@ func (m *Manager) List() ([]Info, error) {
 		"#{" + optionLabel + "}",
 		"#{" + optionTarget + "}",
 		"#{session_created}",
+		"#{" + optionKind + "}",
 	}, "\t")
 	out, err := m.run("list-sessions", "-F", format)
 	if err != nil {
@@ -138,7 +195,9 @@ func (m *Manager) List() ([]Info, error) {
 	return infos, nil
 }
 
-// ForServer returns live sessions belonging to a server ID.
+// ForServer returns live user sessions belonging to a server ID. AI sessions
+// are intentionally excluded so the normal reconnect chooser never attaches
+// to an agent shell by mistake.
 func (m *Manager) ForServer(serverID string) []Info {
 	all, err := m.List()
 	if err != nil {
@@ -146,27 +205,71 @@ func (m *Manager) ForServer(serverID string) []Info {
 	}
 	var out []Info
 	for _, info := range all {
-		if info.ServerID == serverID {
+		if info.ServerID == serverID && !info.IsAI() {
 			out = append(out, info)
 		}
 	}
 	return out
 }
 
-// Create starts cmd detached in a new tmux session and returns its metadata.
+// AIForServer returns live AI sessions belonging to a server ID.
+func (m *Manager) AIForServer(serverID string) []Info {
+	all, err := m.List()
+	if err != nil {
+		return nil
+	}
+	var out []Info
+	for _, info := range all {
+		if info.ServerID == serverID && info.IsAI() {
+			out = append(out, info)
+		}
+	}
+	return out
+}
+
+// FindAI returns the newest live AI session for a server, if one exists.
+func (m *Manager) FindAI(serverID string) (Info, bool) {
+	infos := m.AIForServer(serverID)
+	if len(infos) == 0 {
+		return Info{}, false
+	}
+	return infos[0], true
+}
+
+// Create starts cmd detached in a new user tmux session and returns its metadata.
 func (m *Manager) Create(serverID, label, target string, cmd *exec.Cmd) (Info, error) {
+	return m.CreateWithOptions(serverID, label, target, cmd, CreateOptions{})
+}
+
+// CreateWithOptions starts cmd detached in a new tmux session.
+func (m *Manager) CreateWithOptions(serverID, label, target string, cmd *exec.Cmd, opts CreateOptions) (Info, error) {
 	if !m.Available() {
 		return Info{}, ErrUnavailable
 	}
 	if cmd == nil || len(cmd.Args) == 0 {
 		return Info{}, fmt.Errorf("empty command")
 	}
+	kind := strings.TrimSpace(opts.Kind)
+	if kind == "" {
+		kind = KindUser
+	}
+	prefix := strings.TrimSpace(opts.NamePrefix)
+	if prefix == "" {
+		prefix = strings.TrimSpace(opts.Prefix)
+	}
+	if prefix == "" {
+		if kind == KindAI {
+			prefix = "ssherif-ai-"
+		} else {
+			prefix = "ssherif-"
+		}
+	}
 
 	existing, err := m.existingNames()
 	if err != nil {
 		return Info{}, err
 	}
-	name := nextName(serverID, existing)
+	name := nextNameWithPrefix(prefix, serverID, existing)
 
 	args := []string{"-L", m.Socket, "-f", os.DevNull, "new-session", "-d", "-s", name}
 	if dir := strings.TrimSpace(cmd.Dir); dir != "" {
@@ -187,14 +290,25 @@ func (m *Manager) Create(serverID, label, target string, cmd *exec.Cmd) (Info, e
 	_ = m.setOption(name, optionServerID, sanitizeField(serverID))
 	_ = m.setOption(name, optionLabel, sanitizeField(label))
 	_ = m.setOption(name, optionTarget, sanitizeField(target))
+	_ = m.setOption(name, optionKind, sanitizeField(kind))
+	if kind == KindAI {
+		m.applyAIStatus(name)
+	}
 
 	return Info{
 		Name:     name,
 		ServerID: serverID,
 		Label:    label,
 		Target:   target,
+		Kind:     kind,
 		Created:  time.Now(),
 	}, nil
+}
+
+func (m *Manager) applyAIStatus(name string) {
+	_, _ = m.run("set-option", "-t", name, "status-left", statusLeftAI)
+	_, _ = m.run("set-option", "-t", name, "status-style", statusStyle)
+	_, _ = m.run("set-option", "-t", name, "status-right", statusRight)
 }
 
 // AttachCmd returns the command that attaches the terminal to a session. Run
@@ -287,12 +401,16 @@ func parseList(out string) []Info {
 			continue
 		}
 		fields := strings.Split(line, "\t")
-		for len(fields) < 6 {
+		for len(fields) < 7 {
 			fields = append(fields, "")
 		}
 		created := time.Time{}
 		if secs, err := strconv.ParseInt(strings.TrimSpace(fields[5]), 10, 64); err == nil && secs > 0 {
 			created = time.Unix(secs, 0)
+		}
+		kind := strings.TrimSpace(fields[6])
+		if kind == "" {
+			kind = KindUser
 		}
 		infos = append(infos, Info{
 			Name:     fields[0],
@@ -300,6 +418,7 @@ func parseList(out string) []Info {
 			ServerID: fields[2],
 			Label:    fields[3],
 			Target:   fields[4],
+			Kind:     kind,
 			Created:  created,
 		})
 	}
@@ -307,9 +426,13 @@ func parseList(out string) []Info {
 }
 
 func nextName(serverID string, existing map[string]bool) string {
-	base := "ssherif-" + sanitizeName(serverID)
-	if base == "ssherif-" {
-		base = "ssherif-session"
+	return nextNameWithPrefix("ssherif-", serverID, existing)
+}
+
+func nextNameWithPrefix(prefix, serverID string, existing map[string]bool) string {
+	base := prefix + sanitizeName(serverID)
+	if base == prefix {
+		base = strings.TrimRight(prefix, "-") + "-session"
 	}
 	if !existing[base] {
 		return base

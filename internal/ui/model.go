@@ -10,6 +10,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	"ssherif/internal/agent"
 	"ssherif/internal/config"
 	"ssherif/internal/credentials"
 	"ssherif/internal/hosts"
@@ -41,6 +42,8 @@ const (
 	ModeCredentials
 	ModeCredentialForm
 	ModeCredentialPicker
+	ModeAI
+	ModeKeys
 )
 
 type RowKind int
@@ -49,6 +52,7 @@ const (
 	RowParent RowKind = iota
 	RowGroup
 	RowServer
+	RowLocal
 )
 
 type Row struct {
@@ -98,6 +102,9 @@ type Options struct {
 	Prober     *probe.Prober
 	Builder    *ssh.Builder
 	Sessions   *session.Manager
+
+	AIClientFactory   func(cfg *config.Config, apiKey string) agent.Client
+	AIExecutorFactory func(server config.Server) (agent.Executor, error)
 }
 
 type Model struct {
@@ -157,6 +164,15 @@ type Model struct {
 	quitCursor        int
 	quitReturn        Mode
 	helpOffset        int
+	helpReturn        Mode
+	keysOffset        int
+	keysReturn        Mode
+
+	ai                *aiState
+	aiCounter         int
+	aiReady           bool
+	aiClientFactory   func(cfg *config.Config, apiKey string) agent.Client
+	aiExecutorFactory func(server config.Server) (agent.Executor, error)
 }
 
 func New(opts Options) Model {
@@ -181,6 +197,9 @@ func New(opts Options) Model {
 		selected: map[string]bool{},
 		probes:   map[string]probe.Result{},
 		probing:  map[string]bool{},
+
+		aiClientFactory:   opts.AIClientFactory,
+		aiExecutorFactory: opts.AIExecutorFactory,
 	}
 	if m.cfg == nil {
 		m.cfg = config.New()
@@ -199,6 +218,7 @@ func New(opts Options) Model {
 	m.applyTheme(true)
 	m.refreshTags()
 	m.rebuildRows()
+	m.refreshAIStatus()
 	if notice := strings.TrimSpace(opts.Notice); notice != "" {
 		m.notice = notice
 	}

@@ -21,6 +21,9 @@ func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	v.WindowTitle = "SSHerif"
+	if m.mode == ModeAI {
+		v.WindowTitle = "SSHerif · AI Assistant"
+	}
 	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
@@ -65,6 +68,10 @@ func (m Model) renderMode(mode Mode) string {
 		return m.viewSessions()
 	case ModeSessionChoice:
 		return m.viewSessionChoice()
+	case ModeAI:
+		return m.viewAI()
+	case ModeKeys:
+		return m.viewKeys()
 	case ModeConfirmQuit:
 		return m.viewConfirmQuit()
 	default:
@@ -352,7 +359,47 @@ func (m Model) footer(hints []hint) string {
 }
 
 func (m Model) footerWithStatus(hints []hint, status string) string {
-	return m.rule() + "\n" + status + "\n" + m.hintLine(hints)
+	return m.rule() + "\n" + status + "\n" + m.hintLine(m.fitFooterHints(hints))
+}
+
+// keysHint is the always-visible shortcut-sheet affordance.
+func (m Model) keysHint() hint {
+	desc := "keys"
+	if m.mode == ModeKeys {
+		desc = "close"
+	}
+	return hint{m.keys.Keys.Help().Key, desc}
+}
+
+func (m Model) keysHintReserveWidth() int {
+	h := m.keysHint()
+	return 3 + lipgloss.Width(h.key) + 1 + lipgloss.Width(h.desc)
+}
+
+// fitFooterHints reserves space for the keys hint and drops lower-priority
+// hints only when the footer is too narrow.
+func (m Model) fitFooterHints(hints []hint) []hint {
+	keys := m.keysHint()
+	const sep = 3
+	keyW := lipgloss.Width(keys.key) + 1 + lipgloss.Width(keys.desc)
+	if m.w() <= keyW {
+		return []hint{keys}
+	}
+	budget := m.w() - sep - keyW
+	out := make([]hint, 0, len(hints)+1)
+	used := 0
+	for _, h := range hints {
+		step := lipgloss.Width(h.key) + 1 + lipgloss.Width(h.desc)
+		if len(out) > 0 {
+			step += sep
+		}
+		if used+step > budget {
+			break
+		}
+		out = append(out, h)
+		used += step
+	}
+	return append(out, keys)
 }
 
 // page renders a standard header/body/footer page with the body padded so the
@@ -667,8 +714,10 @@ func (m Model) browseHints() []hint {
 	}
 
 	openVerb := "open"
-	if row, ok := m.selectedRow(); ok && row.Kind == RowServer {
+	isLocal := false
+	if row, ok := m.selectedRow(); ok && (row.Kind == RowServer || row.Kind == RowLocal) {
 		openVerb = "connect"
+		isLocal = row.Kind == RowLocal
 	}
 
 	up := hint{"↑↓", "move"}
@@ -676,7 +725,13 @@ func (m Model) browseHints() []hint {
 	foreground := hint{m.keys.ForegroundOpen.Help().Key, "foreground ssh"}
 	if openVerb == "connect" {
 		if m.sessionsManaged() {
-			open = hint{"enter", "connect tmux"}
+			if isLocal {
+				open = hint{"enter", "local tmux"}
+			} else {
+				open = hint{"enter", "connect tmux"}
+			}
+		} else if isLocal {
+			open = hint{"enter", "local shell"}
 		} else {
 			open = hint{"enter", "foreground ssh"}
 		}
@@ -690,6 +745,7 @@ func (m Model) browseHints() []hint {
 	addGroup := hint{m.keys.AddGroup.Help().Key, "add group"}
 	importHosts := hint{m.keys.ImportHosts.Help().Key, "import"}
 	sessions := hint{m.keys.Sessions.Help().Key, "sessions"}
+	aiHint := hint{m.keys.AI.Help().Key, "AI"}
 	full := hint{m.keys.Help.Help().Key, "help"}
 	quit := hint{m.keys.Quit.Help().Key, "quit"}
 	if len(m.path) == 0 {
@@ -702,7 +758,7 @@ func (m Model) browseHints() []hint {
 		return []hint{up, open, search}
 	case w < 80:
 		hints := []hint{up, open, search, tags, full}
-		if m.sessionsManaged() && openVerb == "connect" {
+		if m.sessionsManaged() && openVerb == "connect" && !isLocal {
 			hints = []hint{up, open, foreground, search, full}
 		}
 		return hints
@@ -711,18 +767,21 @@ func (m Model) browseHints() []hint {
 		// kept together as a pair, and quit is always reserved so there is never
 		// a dead end.
 		priority := []hint{up, open}
-		if m.sessionsManaged() && openVerb == "connect" {
+		if m.sessionsManaged() && openVerb == "connect" && !isLocal {
 			priority = append(priority, foreground)
 		}
-		priority = append(priority, search, addConnection, addGroup, full, tags)
 		if m.sessionsManaged() {
 			priority = append(priority, sessions)
+			if openVerb == "connect" && m.aiReady {
+				priority = append(priority, aiHint)
+			}
 		}
+		priority = append(priority, search, addConnection, addGroup, full, tags)
 		if len(m.path) > 0 {
 			priority = append(priority, back)
 		}
 		priority = append(priority, importHosts)
-		return fitHints(w, priority, quit)
+		return fitHints(max(1, w-m.keysHintReserveWidth()), priority, quit)
 	}
 }
 
@@ -812,8 +871,27 @@ func (m Model) renderRow(row Row, selected bool, width int) string {
 		return m.renderGroupRow(row, selected, width)
 	case RowServer:
 		return m.renderServerRow(row, selected, width)
+	case RowLocal:
+		return m.renderLocalRow(row, selected, width)
 	}
 	return ""
+}
+
+func (m Model) renderLocalRow(row Row, selected bool, width int) string {
+	nameW, addrW, showAddr, _, _ := m.serverLayout(width)
+	nameStyle := m.styles.Server
+	if selected {
+		nameStyle = m.styles.Selected
+	}
+	nameRaw := m.truncate(row.Label, nameW)
+	name := nameStyle.Render(nameRaw) + strings.Repeat(" ", max(0, nameW-lipgloss.Width(nameRaw)))
+	left := m.cursorCell(selected) + m.styles.Tag.Render("⌂") + " " + name
+	if showAddr {
+		addrRaw := m.truncate("local machine", addrW)
+		addr := m.styles.Subtle.Render(addrRaw) + strings.Repeat(" ", max(0, addrW-lipgloss.Width(addrRaw)))
+		left += "  " + addr
+	}
+	return m.lineLR(left, "", width)
 }
 
 func (m Model) cursorCell(selected bool) string {
@@ -979,6 +1057,10 @@ func (m Model) detailSection(bodyH int) []string {
 		result := m.probeFor(ref.Server.ID)
 		body := m.serverCardRows(ref.Server, result, variant, contentW)
 		lines = m.inspectorCard(ref.Server.DisplayName, m.probeStatus(result), body, m.w())
+
+	case RowLocal:
+		body := m.localCardRows(variant, contentW)
+		lines = m.inspectorCard(session.LocalDisplayName, m.styles.Subtle.Render("local"), body, m.w())
 
 	default:
 		return nil
@@ -1194,6 +1276,11 @@ func (m Model) sideCard(height, width int) string {
 		right = m.probeStatus(result)
 		body = m.sideServerRows(ref.Server, result, contentW)
 
+	case RowLocal:
+		name = session.LocalDisplayName
+		right = m.styles.Subtle.Render("local")
+		body = m.localSideRows(contentW)
+
 	default:
 		return ""
 	}
@@ -1235,6 +1322,34 @@ func (m Model) sideServerRows(server config.Server, result probe.Result, content
 		m.cardSpan("tags", tags, m.styles.Tag, contentW),
 		m.cardSpan("note", note, m.styles.Details, contentW),
 	)
+}
+
+func (m Model) localCardRows(variant detailVariant, contentW int) []string {
+	switch variant {
+	case detailCompact:
+		return []string{m.cardSpan("", "local tmux shell on this machine", m.styles.Details, contentW)}
+	case detailSingle:
+		return []string{
+			m.cardSpan("host", "this machine", m.styles.Details, contentW),
+			m.cardSpan("shell", session.LocalShellPath(), m.styles.Details, contentW),
+			m.cardSpan("access", "local tmux (no SSH)", m.styles.Details, contentW),
+		}
+	default:
+		return []string{
+			m.cardTwo("host", "this machine", "shell", session.LocalShellPath(), m.styles.Details, m.styles.Details, contentW),
+			m.cardSpan("access", "local tmux shell, not SSH", m.styles.Details, contentW),
+			m.cardSpan("note", "AI can target this machine", m.styles.Details, contentW),
+		}
+	}
+}
+
+func (m Model) localSideRows(contentW int) []string {
+	return []string{
+		m.cardSpan("host", "this machine", m.styles.Details, contentW),
+		m.cardSpan("shell", session.LocalShellPath(), m.styles.Details, contentW),
+		m.cardSpan("access", "local tmux (no SSH)", m.styles.Details, contentW),
+		m.cardSpan("note", "AI can target this machine", m.styles.Details, contentW),
+	}
 }
 
 func (m Model) cardCellRaw(label, value string, width int) string {
@@ -1578,7 +1693,7 @@ func (m Model) viewFormFor(f *Form) string {
 	case formCredential:
 		subtitle = "Reusable username and password"
 	case formSettings:
-		subtitle = "Keys · session mode · binaries · blank uses PATH lookup"
+		subtitle = "Keys · sessions · AI · binaries · blank uses PATH lookup"
 	}
 	footer := m.formFooter(f)
 
@@ -1592,6 +1707,14 @@ func (m Model) viewFormFor(f *Form) string {
 	for _, row := range rows[start:end] {
 		if row.Separator {
 			lines = append(lines, "")
+			continue
+		}
+		if row.Note != "" {
+			style := m.styles.Faint
+			if strings.HasPrefix(row.Note, "⚠") {
+				style = m.styles.StatusPending
+			}
+			lines = append(lines, m.truncate("  "+style.Render(row.Note), m.w()))
 			continue
 		}
 		idx := row.Field
@@ -1688,6 +1811,20 @@ func (m Model) formFooter(f *Form) string {
 			status = m.truncate(m.styles.Faint.Render("Ctrl shortcuts require Ctrl for actions; Single keys match older versions."), m.w())
 		case settingsFieldTypeToSearch:
 			status = m.truncate(m.styles.Faint.Render("Auto enables typing to search with Ctrl shortcuts; Single keys always use letters as actions."), m.w())
+		case settingsFieldAIBaseURL:
+			status = m.truncate(m.styles.Faint.Render("OpenAI-compatible base URL, e.g. https://api.openai.com/v1 or http://localhost:11434/v1."), m.w())
+		case settingsFieldAIModel:
+			status = m.truncate(m.styles.Faint.Render("Model name sent to the endpoint; set both URL and model to enable AI."), m.w())
+		case settingsFieldAIKeyRef:
+			status = m.truncate(m.styles.Faint.Render("Press enter to set/replace the API key in the keychain; falls back to SSHERIF_AI_API_KEY."), m.w())
+		case settingsFieldAIAuditLog:
+			if m.cfg.Settings.AIAuditLog {
+				status = m.truncate(m.styles.Faint.Render("On: append each AI command/output to "+m.aiAuditLogPath()+"."), m.w())
+			} else {
+				status = m.truncate(m.styles.Faint.Render("Off: no AI audit log file is created or appended to."), m.w())
+			}
+		case settingsFieldAIAutoApprove:
+			status = m.truncate(m.styles.Faint.Render("Read-only runs automatically only when set to Read-only; other commands always ask."), m.w())
 		default:
 			status = m.truncate(m.styles.Faint.Render("Paths may use ~, $VAR, or be relative to the config file."), m.w())
 		}
@@ -1697,9 +1834,7 @@ func (m Model) formFooter(f *Form) string {
 
 func (m Model) formHints(f *Form) []hint {
 	narrow := m.w() < 70
-	if f.Kind == formSettings && (f.Focus == settingsFieldSessions ||
-		f.Focus == settingsFieldKeyStyle ||
-		f.Focus == settingsFieldTypeToSearch) {
+	if f.Kind == formSettings && isSettingsSelectField(f.Focus) {
 		label := "change"
 		if narrow && f.Focus == settingsFieldSessions {
 			label = "tmux"
@@ -1709,6 +1844,14 @@ func (m Model) formHints(f *Form) []hint {
 		}
 		return []hint{
 			{"←/→", "change"}, {"tab", "next"}, {"ctrl+s", "save"}, {"esc", "cancel"},
+		}
+	}
+	if f.Kind == formSettings && f.Focus == settingsFieldAIKeyRef {
+		if narrow {
+			return []hint{{"enter", "set key"}, {"ctrl+s", "save"}, {"esc", "cancel"}}
+		}
+		return []hint{
+			{"enter", "set key in keychain"}, {"tab", "next"}, {"ctrl+s", "save"}, {"esc", "cancel"},
 		}
 	}
 	if f.Kind == formServer {
@@ -1817,11 +1960,24 @@ func (m Model) discardOptions() []modalOption {
 }
 
 func (m Model) quitOptions() []modalOption {
+	killLabel := "Kill all sessions and quit"
+	if m.hasAISession() {
+		killLabel = "Kill all sessions (including AI) and quit"
+	}
 	return []modalOption{
 		{label: "Keep them running and quit"},
-		{label: "Kill all sessions and quit", danger: true},
+		{label: killLabel, danger: true},
 		{label: "Stay in SSHerif"},
 	}
+}
+
+func (m Model) hasAISession() bool {
+	for _, info := range m.sessionList {
+		if info.IsAI() {
+			return true
+		}
+	}
+	return false
 }
 
 func (m Model) viewConfirm() string {
@@ -1874,7 +2030,8 @@ func (m Model) discardDialogLines() []string {
 		"",
 	}
 	lines = append(lines, m.modalOptionLines(m.discardOptions(), m.confirmCursor, inner)...)
-	lines = append(lines, "", m.styles.Faint.Render(m.truncate("↑↓/jk move   enter select   esc cancel", inner)))
+	keysKey := m.keys.Keys.Help().Key
+	lines = append(lines, "", m.styles.Faint.Render(m.truncate("↑↓/jk move   enter select   esc cancel   "+keysKey+" keys", inner)))
 	return lines
 }
 
@@ -1937,6 +2094,9 @@ func (m Model) viewSessions() string {
 func (m Model) sessionFooter() string {
 	hints := []hint{{"↑↓/jk", "move"}, {"enter", "attach"}, {m.keys.Kill.Help().Key, "kill"}}
 	if m.w() >= 64 {
+		if m.aiReady {
+			hints = append(hints, hint{m.keys.AI.Help().Key, "AI"})
+		}
 		hints = append(hints, hint{m.keys.Refresh.Help().Key, "refresh"}, hint{m.keys.Quit.Help().Key, "quit"})
 	}
 	hints = append(hints, hint{"esc", "back"})
@@ -1953,6 +2113,12 @@ func (m Model) sessionRow(info session.Info, selected bool) string {
 		labelStyle = m.styles.Selected
 	}
 	left := m.cursorCell(selected) + mark + " " + labelStyle.Render(info.DisplayName())
+	if info.IsAI() {
+		left += " " + m.styles.Tag.Render("[AI]")
+	}
+	if info.IsLocal() {
+		left += " " + m.styles.Tag.Render("[local]")
+	}
 
 	var meta []string
 	if info.Target != "" {
@@ -2030,8 +2196,9 @@ func (m Model) sessionChoiceBody(choice *sessionChoice, width int, showHint bool
 	}
 
 	if showHint {
+		keysKey := m.keys.Keys.Help().Key
 		lines = append(lines, "",
-			m.styles.Faint.Render(m.truncate("↑↓/jk move   enter select   esc cancel", width)))
+			m.styles.Faint.Render(m.truncate("↑↓/jk move   enter select   esc cancel   "+keysKey+" keys", width)))
 	}
 	return lines
 }
@@ -2115,12 +2282,18 @@ func (m Model) confirmQuitBody(width int, showHint bool) []string {
 	if names := m.quitSessionNames(); names != "" {
 		lines = append(lines, m.styles.Faint.Render(m.truncate(names, width)))
 	}
+	if m.hasAISession() {
+		lines = append(lines, m.styles.StatusPending.Render(m.truncate(
+			"Kill all also terminates AI audit sessions; the audit log remains.", width,
+		)))
+	}
 	lines = append(lines, "")
 	lines = append(lines, m.modalOptionLines(m.quitOptions(), m.quitCursor, width)...)
 
 	if showHint {
+		keysKey := m.keys.Keys.Help().Key
 		lines = append(lines, "",
-			m.styles.Faint.Render(m.truncate("↑↓/jk move   enter choose   esc stay", width)))
+			m.styles.Faint.Render(m.truncate("↑↓/jk move   enter choose   esc stay   "+keysKey+" keys", width)))
 	}
 	return lines
 }
@@ -2136,7 +2309,11 @@ func (m Model) quitSessionNames() string {
 			names = append(names, fmt.Sprintf("+%d more", len(m.sessionList)-maxNames))
 			break
 		}
-		names = append(names, info.DisplayName())
+		label := info.DisplayName()
+		if info.IsAI() {
+			label += " [AI]"
+		}
+		names = append(names, label)
 	}
 	return strings.Join(names, " · ")
 }
@@ -2145,8 +2322,11 @@ func (m Model) viewSecret() string {
 	if m.secret == nil {
 		return ""
 	}
+	isAI := m.secret.Target == secretTargetAI
 	name := ""
-	if m.secret.Target == secretTargetCredential {
+	if isAI {
+		name = "AI assistant"
+	} else if m.secret.Target == secretTargetCredential {
 		name = m.cfg.CredentialName(m.secret.TargetID)
 		if name != "" {
 			name = "Credential: " + name
@@ -2163,6 +2343,11 @@ func (m Model) viewSecret() string {
 	})
 
 	labels := []string{"Password", "Repeat"}
+	title := "Set password"
+	if isAI {
+		labels = []string{"API key", "Repeat"}
+		title = "Set AI API key"
+	}
 	inputs := []string{m.secret.First.View(), m.secret.Second.View()}
 	labelW := 8
 
@@ -2181,7 +2366,7 @@ func (m Model) viewSecret() string {
 	if m.secret.Err != "" {
 		lines = append(lines, "", m.truncate(m.styles.FormError.Render(m.secret.Err), m.w()))
 	}
-	return m.page("Set password", subtitle, strings.Join(lines, "\n"), footer)
+	return m.page(title, subtitle, strings.Join(lines, "\n"), footer)
 }
 
 // --- help ------------------------------------------------------------------

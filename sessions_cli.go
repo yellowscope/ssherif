@@ -77,7 +77,14 @@ func sessionsList(args []string) int {
 		if target == "" {
 			target = "-"
 		}
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\n", i+1, info.Name, info.DisplayName(), target, state, formatSessionAge(info.Created))
+		label := info.DisplayName()
+		if info.IsLocal() {
+			label += " [local]"
+		}
+		if info.IsAI() {
+			label += " [AI]"
+		}
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\n", i+1, info.Name, label, target, state, formatSessionAge(info.Created))
 	}
 	if err := w.Flush(); err != nil {
 		fmt.Fprintln(os.Stderr, "ssherif:", err)

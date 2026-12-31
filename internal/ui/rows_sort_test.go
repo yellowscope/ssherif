@@ -27,6 +27,7 @@ func TestHierarchicalRowsSorted(t *testing.T) {
 		{RowGroup, "z"},
 		{RowServer, "sa"},
 		{RowServer, "sz"},
+		{RowLocal, ""},
 	}
 	if len(rows) != len(want) {
 		t.Fatalf("rows = %#v", rows)
@@ -38,6 +39,9 @@ func TestHierarchicalRowsSorted(t *testing.T) {
 		id := rows[i].GroupID
 		if rows[i].Kind == RowServer {
 			id = rows[i].ServerID
+		}
+		if rows[i].Kind == RowLocal {
+			id = ""
 		}
 		if id != want[i].id {
 			t.Fatalf("rows[%d] id = %q, want %q (%#v)", i, id, want[i].id, rows)
@@ -64,7 +68,7 @@ func TestFilteredRowsSortedByGroupAndName(t *testing.T) {
 	m := Model{cfg: cfg}
 	rows := m.filteredRows()
 
-	if len(rows) != 2 || rows[0].ServerID != "b" || rows[1].ServerID != "m" {
+	if len(rows) != 3 || rows[0].ServerID != "b" || rows[1].ServerID != "m" || rows[2].Kind != RowLocal {
 		t.Fatalf("filtered rows = %#v", rows)
 	}
 }

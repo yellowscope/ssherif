@@ -38,10 +38,34 @@ func TestSettingsOpensWithSAndPrefillsBinaries(t *testing.T) {
 	}
 
 	plain := ansi.Strip(got.render())
-	for _, want := range []string{"Settings", "SSH binary", "Tmux binary", "Use tmux", "Key style", "Type to search", "blank uses PATH lookup"} {
+	for _, want := range []string{"Settings", "SSH binary", "Tmux binary", "Use tmux", "Key style", "Type to search",
+		"AI base URL", "AI model", "AI key ref", "AI audit log", "AI auto-approve", "blank uses PATH lookup"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("settings page missing %q:\n%s", want, plain)
 		}
+	}
+}
+
+func TestSettingsShowsAIExperimentalWarning(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 80, 24
+	updated, _ := m.openSettings()
+	m = updated.(Model)
+	m.form.setFocus(settingsFieldAIBaseURL)
+	plain := ansi.Strip(m.render())
+	for _, want := range []string{"AI is experimental", "review every command carefully"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("settings warning missing %q:\n%s", want, plain)
+		}
+	}
+
+	// The warning must remain visible when scrolled to the AI fields on a
+	// narrow terminal (including its truncated form).
+	m.width, m.height = 40, 15
+	m.form.resize(m.w())
+	plain = ansi.Strip(m.render())
+	if !strings.Contains(plain, "AI is experimental") {
+		t.Fatalf("narrow settings warning missing:\n%s", plain)
 	}
 }
 

@@ -43,8 +43,9 @@ type Styles struct {
 	FormFocused lipgloss.Style
 	FormError   lipgloss.Style
 
-	Modal      lipgloss.Style
-	ModalTitle lipgloss.Style
+	Modal       lipgloss.Style
+	ModalBorder lipgloss.Style
+	ModalTitle  lipgloss.Style
 }
 
 // DefaultStyles builds the palette for the given background. Callers should
@@ -106,6 +107,7 @@ func DefaultStyles(isDark bool) Styles {
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(accent).
 			Padding(1, 2),
-		ModalTitle: lipgloss.NewStyle().Bold(true).Foreground(accent),
+		ModalBorder: lipgloss.NewStyle().Foreground(accent),
+		ModalTitle:  lipgloss.NewStyle().Bold(true).Foreground(accent),
 	}
 }

@@ -50,7 +50,46 @@ const (
 	settingsFieldSessions
 	settingsFieldKeyStyle
 	settingsFieldTypeToSearch
+	settingsFieldAIBaseURL
+	settingsFieldAIModel
+	settingsFieldAIKeyRef
+	settingsFieldAIAuditLog
+	settingsFieldAIAutoApprove
 )
+
+func isSettingsSelectField(idx int) bool {
+	return idx == settingsFieldSessions ||
+		idx == settingsFieldKeyStyle ||
+		idx == settingsFieldTypeToSearch ||
+		idx == settingsFieldAIAuditLog ||
+		idx == settingsFieldAIAutoApprove
+}
+
+var aiAuditLogLabels = []string{"Off", "On"}
+
+func aiAuditLogValue(enabled bool) int {
+	if enabled {
+		return 1
+	}
+	return 0
+}
+
+func aiAuditLogAt(value int) bool {
+	return value == 1
+}
+
+var aiAutoApproveLabels = []string{"Ask first", "Read-only"}
+
+func aiAutoApproveValue(enabled bool) int {
+	if enabled {
+		return 1
+	}
+	return 0
+}
+
+func aiAutoApproveAt(value int) bool {
+	return value == 1
+}
 
 // sessionModeValues maps the Settings select to the config sessionMode strings.
 // "Always" requires tmux; "Never" runs ssh directly.
@@ -467,17 +506,42 @@ func newSettingsForm(cfg *config.Config, width int) *Form {
 	tmux.SetWidth(fieldWidth("Tmux binary", width))
 	tmux.CharLimit = 300
 
+	aiBaseURL := textinput.New()
+	aiBaseURL.Prompt = ""
+	aiBaseURL.Placeholder = "https://api.openai.com/v1"
+	aiBaseURL.SetWidth(fieldWidth("AI base URL", width))
+	aiBaseURL.CharLimit = 500
+
+	aiModel := textinput.New()
+	aiModel.Prompt = ""
+	aiModel.Placeholder = "gpt-4o-mini"
+	aiModel.SetWidth(fieldWidth("AI model", width))
+	aiModel.CharLimit = 200
+
+	aiKeyRef := textinput.New()
+	aiKeyRef.Prompt = ""
+	aiKeyRef.Placeholder = config.DefaultAIKeyRef
+	aiKeyRef.SetWidth(fieldWidth("AI key ref", width))
+	aiKeyRef.CharLimit = 200
+
 	if cfg != nil {
 		ssh.SetValue(strings.TrimSpace(cfg.Settings.SSHBinary))
 		tmux.SetValue(strings.TrimSpace(cfg.Settings.TmuxBinary))
+		aiBaseURL.SetValue(strings.TrimSpace(cfg.Settings.AIBaseURL))
+		aiModel.SetValue(strings.TrimSpace(cfg.Settings.AIModel))
+		aiKeyRef.SetValue(strings.TrimSpace(cfg.Settings.AIKeyRef))
 	}
 	sessionValue := 0
 	keyStyleIdx := 0
 	typeToSearchIdx := 0
+	aiAuditLogIdx := 1
+	aiAutoApproveIdx := 0
 	if cfg != nil {
 		sessionValue = sessionModeValue(cfg.Settings.SessionMode)
 		keyStyleIdx = keyStyleValue(cfg.Settings.KeyStyle)
 		typeToSearchIdx = typeToSearchValue(cfg.Settings.TypeToSearch)
+		aiAuditLogIdx = aiAuditLogValue(cfg.Settings.AIAuditLog)
+		aiAutoApproveIdx = aiAutoApproveValue(cfg.Settings.AIAutoApproveReadOnly)
 	}
 	f.Fields = append(f.Fields,
 		formField{Label: "SSH binary", Input: ssh},
@@ -499,6 +563,21 @@ func newSettingsForm(cfg *config.Config, width int) *Form {
 			Kind:    fieldSelect,
 			Options: typeToSearchLabels,
 			Value:   typeToSearchIdx,
+		},
+		formField{Label: "AI base URL", Input: aiBaseURL},
+		formField{Label: "AI model", Input: aiModel},
+		formField{Label: "AI key ref", Input: aiKeyRef},
+		formField{
+			Label:   "AI audit log",
+			Kind:    fieldSelect,
+			Options: aiAuditLogLabels,
+			Value:   aiAuditLogIdx,
+		},
+		formField{
+			Label:   "AI auto-approve",
+			Kind:    fieldSelect,
+			Options: aiAutoApproveLabels,
+			Value:   aiAutoApproveIdx,
 		},
 	)
 	return f
@@ -579,10 +658,11 @@ func (f *Form) visibleFieldIndices() []int {
 	return out
 }
 
-// formRow is one rendered line in a form: either a field or a section gap.
+// formRow is one rendered row in a form: a field, a section gap, or a note.
 type formRow struct {
 	Field     int
 	Separator bool
+	Note      string
 }
 
 // formRows expands visible fields into rendered rows with section separators.
@@ -593,6 +673,9 @@ func (f *Form) formRows() []formRow {
 		if f.Kind == formServer && (idx == serverFieldAuth || idx == serverFieldDescription) && len(rows) > 0 {
 			rows = append(rows, formRow{Field: -1, Separator: true})
 		}
+		if f.Kind == formSettings && idx == settingsFieldAIBaseURL {
+			rows = append(rows, formRow{Field: -1, Note: "⚠ AI is experimental — review every command carefully."})
+		}
 		rows = append(rows, formRow{Field: idx})
 	}
 	return rows
@@ -600,7 +683,7 @@ func (f *Form) formRows() []formRow {
 
 func (f *Form) focusRowIndex(rows []formRow) int {
 	for i, row := range rows {
-		if !row.Separator && row.Field == f.Focus {
+		if !row.Separator && row.Note == "" && row.Field == f.Focus {
 			return i
 		}
 	}
@@ -896,6 +979,7 @@ type Confirm struct {
 	// Session kill payload.
 	SessionName  string
 	SessionLabel string
+	SessionAI    bool
 }
 
 // destructiveLabel names the destructive option in the confirmation dialog.
@@ -904,6 +988,9 @@ func (c *Confirm) destructiveLabel() string {
 		return "Delete"
 	}
 	if c.Kind == confirmKillSession {
+		if c.SessionAI {
+			return "Kill AI session"
+		}
 		return "Kill session"
 	}
 	if c.IsGroup {
@@ -917,6 +1004,7 @@ type secretTarget int
 const (
 	secretTargetServer secretTarget = iota
 	secretTargetCredential
+	secretTargetAI
 )
 
 type SecretPrompt struct {
@@ -935,6 +1023,13 @@ func newSecretPrompt(ref, serverID string) *SecretPrompt {
 
 func newCredentialSecretPrompt(ref, credentialID string) *SecretPrompt {
 	return newSecretPromptFor(secretTargetCredential, ref, credentialID)
+}
+
+func newAISecretPrompt(ref string) *SecretPrompt {
+	prompt := newSecretPromptFor(secretTargetAI, ref, "")
+	prompt.First.Placeholder = "API key"
+	prompt.Second.Placeholder = "Repeat API key"
+	return prompt
 }
 
 func newSecretPromptFor(target secretTarget, ref, targetID string) *SecretPrompt {

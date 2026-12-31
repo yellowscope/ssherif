@@ -430,14 +430,14 @@ func TestSideCardOnlyShowsKeyWhenConfigured(t *testing.T) {
 	m.cursor = 1 // Web has no key path
 	m.rebuildRows()
 
-	if out := m.render(); strings.Contains(out, "key") {
+	if out := m.render(); strings.Contains(out, "key ") {
 		t.Fatal("key row should be hidden when no key path is configured")
 	}
 
 	group := m.cfg.GroupAt([]string{"prod"})
 	group.Servers[0].KeyPath = "~/.ssh/id_ed25519"
 	m.rebuildRows()
-	if out := m.render(); !strings.Contains(out, "key") {
+	if out := m.render(); !strings.Contains(out, "key ") {
 		t.Fatal("key row should appear when a key path is configured")
 	}
 }

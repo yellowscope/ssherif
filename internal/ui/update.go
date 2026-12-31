@@ -49,6 +49,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.secret.First.SetWidth(secretWidth(m.w()))
 			m.secret.Second.SetWidth(secretWidth(m.w()))
 		}
+		m.resizeAI(m.w())
 		return m, nil
 
 	case tea.MouseClickMsg:
@@ -60,6 +61,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			return m.requestQuit()
+		}
+		if key.Matches(msg, m.keys.Keys) {
+			if m.mode == ModeKeys {
+				return m.closeKeys()
+			}
+			return m.openKeys()
+		}
+		if msg.String() == "f2" {
+			if m.mode == ModeHelp {
+				return m.closeHelp()
+			}
+			return m.openHelp()
 		}
 		switch m.mode {
 		case ModeBrowse:
@@ -98,6 +111,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateCredentials(msg)
 		case ModeCredentialPicker:
 			return m.updateCredentialPicker(msg)
+		case ModeAI:
+			return m.updateAI(msg)
+		case ModeKeys:
+			return m.updateKeys(msg)
 		}
 		return m, nil
 
@@ -124,6 +141,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.notice = fmt.Sprintf("Detached from %s. Press s to switch sessions.", msg.Name)
 			m.errMsg = ""
 		}
+		if m.mode == ModeAI && m.ai != nil && m.ai.phase == aiPhaseNeedsLogin {
+			if prep := m.aiResumeAfterAttachCmd(); prep != nil {
+				return m, prep
+			}
+		}
 		return m, m.refreshSessionsCmd()
 
 	case sessionsMsg:
@@ -133,6 +155,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.errMsg = fmt.Sprintf("Could not list sessions: %v", msg.Err)
 		}
 		return m, nil
+
+	case aiResultMsg:
+		return m.applyAIResult(msg)
+
+	case aiExplainMsg:
+		return m.applyAIExplain(msg)
+
+	case aiPreparedMsg:
+		return m.applyAIPrepared(msg)
 
 	case spinner.TickMsg:
 		var cmd tea.Cmd
@@ -183,6 +214,17 @@ func (m Model) updateFocusedComponent(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, cmd
 		}
+	case ModeAI:
+		if m.ai != nil {
+			var cmd tea.Cmd
+			switch m.ai.phase {
+			case aiPhaseEditing:
+				m.ai.editInput, cmd = m.ai.editInput.Update(msg)
+			case aiPhaseIdle:
+				m.ai.input, cmd = m.ai.input.Update(msg)
+			}
+			return m, cmd
+		}
 	}
 	return m, nil
 }
@@ -209,7 +251,7 @@ func (m Model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Open):
 		// Connecting is deliberate: require enter for servers. Right/l still
 		// open groups, but must not launch an SSH session by accident.
-		if row, ok := m.selectedRow(); ok && row.Kind == RowServer && msg.String() != "enter" {
+		if row, ok := m.selectedRow(); ok && (row.Kind == RowServer || row.Kind == RowLocal) && msg.String() != "enter" {
 			return m, nil
 		}
 		return m.openSelection()
@@ -249,9 +291,10 @@ func (m Model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.reload()
 	case key.Matches(msg, m.keys.Settings):
 		return m.openSettings()
+	case key.Matches(msg, m.keys.AI):
+		return m.openAI()
 	case key.Matches(msg, m.keys.Help):
-		m.mode = ModeHelp
-		m.helpOffset = 0
+		return m.openHelp()
 	}
 	return m, nil
 }
@@ -271,6 +314,8 @@ func (m Model) openSelection() (tea.Model, tea.Cmd) {
 		return m, nil
 	case RowServer:
 		return m.connect(row.ServerID, false)
+	case RowLocal:
+		return m.connectLocal()
 	}
 	return m, nil
 }
@@ -369,8 +414,47 @@ func (m Model) connect(serverID string, forceForeground bool) (tea.Model, tea.Cm
 	return m.startSession(serverID, name, server.Target(), cmd)
 }
 
+func (m Model) connectLocal() (tea.Model, tea.Cmd) {
+	if !m.sessionsManaged() {
+		m.errMsg = "Local shell requires tmux. Install tmux or choose a tmux-enabled session mode."
+		return m, nil
+	}
+	if !m.sessionsEnabled() {
+		msg := "Local shell requires tmux. Install tmux or check settings.tmuxBinary."
+		if m.sessions != nil && m.sessions.Err != nil {
+			msg += " (" + m.sessions.Err.Error() + ")"
+		}
+		m.errMsg = msg
+		return m, nil
+	}
+	m.errMsg = ""
+	cmd := session.LocalShellCommand()
+	existing := m.sessions.ForServer(session.LocalServerID)
+	if len(existing) > 0 {
+		m.sessionChoice = &sessionChoice{
+			ServerID:    session.LocalServerID,
+			DisplayName: session.LocalDisplayName,
+			Target:      session.LocalTarget,
+			Sessions:    existing,
+			Cmd:         cmd,
+		}
+		m.choiceCursor = 0
+		m.mode = ModeSessionChoice
+		return m, nil
+	}
+	return m.startSession(session.LocalServerID, session.LocalDisplayName, session.LocalTarget, cmd)
+}
+
 func (m Model) startSession(serverID, displayName, target string, cmd *exec.Cmd) (tea.Model, tea.Cmd) {
-	info, err := m.sessions.Create(serverID, displayName, target, cmd)
+	var info session.Info
+	var err error
+	if serverID == session.LocalServerID {
+		info, err = m.sessions.CreateWithOptions(serverID, displayName, target, cmd, session.CreateOptions{
+			Kind: session.KindLocal,
+		})
+	} else {
+		info, err = m.sessions.Create(serverID, displayName, target, cmd)
+	}
 	if err != nil {
 		m.errMsg = fmt.Sprintf("Could not start session: %v", err)
 		return m, nil
@@ -451,6 +535,8 @@ func (m Model) updateSessions(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.refreshSessionsCmd()
 	case key.Matches(msg, m.keys.Open):
 		return m.attachSelectedSession()
+	case key.Matches(msg, m.keys.AI):
+		return m.openAI()
 	case key.Matches(msg, m.keys.Kill):
 		return m.openKillConfirm()
 	}
@@ -473,15 +559,21 @@ func (m Model) openKillConfirm() (tea.Model, tea.Cmd) {
 	}
 	info := m.sessionList[m.sessionCursor]
 	body := "The SSH connection will be terminated."
+	title := fmt.Sprintf("Kill session %q?", info.DisplayName())
+	if info.IsAI() {
+		body = "This AI audit session will be terminated. The audit log remains, but its live scrollback ends."
+		title = fmt.Sprintf("Kill AI session %q?", info.DisplayName())
+	}
 	if info.Target != "" {
 		body = info.Target + "\n\n" + body
 	}
 	m.confirm = &Confirm{
 		Kind:         confirmKillSession,
-		Title:        fmt.Sprintf("Kill session %q?", info.DisplayName()),
+		Title:        title,
 		Body:         body,
 		SessionName:  info.Name,
 		SessionLabel: info.DisplayName(),
+		SessionAI:    info.IsAI(),
 	}
 	m.confirmReturn = ModeSessions
 	m.confirmCursor = 0 // default to cancel
@@ -782,6 +874,9 @@ func (m Model) openEditSelection() (tea.Model, tea.Cmd) {
 		m.form = newGroupForm(row.GroupPath, &g, m.w())
 	case RowParent:
 		return m, nil
+	case RowLocal:
+		m.errMsg = "Local shell is built in and cannot be edited."
+		return m, nil
 	}
 	m.mode = ModeServerForm
 	if m.form.Kind == formGroup {
@@ -830,9 +925,7 @@ func (m Model) updateForm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.openCredentialPicker()
 		}
 	}
-	if m.form.Kind == formSettings && (m.form.Focus == settingsFieldSessions ||
-		m.form.Focus == settingsFieldKeyStyle ||
-		m.form.Focus == settingsFieldTypeToSearch) {
+	if m.form.Kind == formSettings && isSettingsSelectField(m.form.Focus) {
 		switch {
 		case key.Matches(msg, m.keys.AuthPrev):
 			m.form.cycleField(m.form.Focus, -1)
@@ -841,6 +934,19 @@ func (m Model) updateForm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.form.cycleField(m.form.Focus, 1)
 			return m, nil
 		}
+	}
+	if m.form.Kind == formSettings && m.form.Focus == settingsFieldAIKeyRef && msg.String() == "enter" {
+		ref := strings.TrimSpace(m.form.Fields[settingsFieldAIKeyRef].Input.Value())
+		if ref == "" {
+			ref = config.DefaultAIKeyRef
+		}
+		m.form.Fields[m.form.Focus].Input.Blur()
+		m.secret = newAISecretPrompt(ref)
+		m.secretReturn = ModeSettings
+		m.mode = ModeSecret
+		m.notice = ""
+		m.errMsg = ""
+		return m, m.secret.focusCmd()
 	}
 	switch {
 	case key.Matches(msg, m.keys.Cancel):
@@ -1286,6 +1392,11 @@ func (m Model) saveSettingsForm() (tea.Model, tea.Cmd) {
 	sessionMode := sessionModeAt(form.Fields[settingsFieldSessions].Value)
 	keyStyle := keyStyleAt(form.Fields[settingsFieldKeyStyle].Value)
 	typeToSearch := typeToSearchAt(form.Fields[settingsFieldTypeToSearch].Value)
+	aiBaseURL := strings.TrimSpace(form.Fields[settingsFieldAIBaseURL].Input.Value())
+	aiModel := strings.TrimSpace(form.Fields[settingsFieldAIModel].Input.Value())
+	aiKeyRef := strings.TrimSpace(form.Fields[settingsFieldAIKeyRef].Input.Value())
+	aiAuditLog := aiAuditLogAt(form.Fields[settingsFieldAIAuditLog].Value)
+	aiAutoApprove := aiAutoApproveAt(form.Fields[settingsFieldAIAutoApprove].Value)
 
 	clone := m.cfg.Clone()
 	clone.Settings.SSHBinary = sshBinary
@@ -1293,6 +1404,11 @@ func (m Model) saveSettingsForm() (tea.Model, tea.Cmd) {
 	clone.Settings.SessionMode = sessionMode
 	clone.Settings.KeyStyle = keyStyle
 	clone.Settings.TypeToSearch = typeToSearch
+	clone.Settings.AIBaseURL = aiBaseURL
+	clone.Settings.AIModel = aiModel
+	clone.Settings.AIKeyRef = aiKeyRef
+	clone.Settings.AIAuditLog = aiAuditLog
+	clone.Settings.AIAutoApproveReadOnly = aiAutoApprove
 	if _, err := clone.Normalize(); err != nil {
 		form.Err = err.Error()
 		return m, nil
@@ -1312,6 +1428,7 @@ func (m Model) saveSettingsForm() (tea.Model, tea.Cmd) {
 	m.sshErr = m.builder.Err
 	m.sessions = session.Discover(clone.Settings.TmuxBinary, m.cfgPath, clone.Settings.SessionSocket)
 	m.sessionMode = resolveSessionMode(clone.Settings.SessionMode, m.sessions)
+	m.refreshAIStatus()
 	m.form = nil
 	m.mode = ModeBrowse
 	m.notice = "Settings saved."
@@ -1749,6 +1866,9 @@ func (m Model) openDeleteConfirm() (tea.Model, tea.Cmd) {
 			Path: ref.Path,
 			ID:   ref.Server.ID,
 		}
+	case RowLocal:
+		m.errMsg = "Local shell is built in and cannot be deleted."
+		return m, nil
 	case RowGroup:
 		group := m.cfg.GroupAt(row.GroupPath)
 		if group == nil {
@@ -1922,6 +2042,10 @@ func (m Model) applyDelete() (tea.Model, tea.Cmd) {
 }
 
 func (m Model) startPasswordPrompt() (tea.Model, tea.Cmd) {
+	if row, ok := m.selectedRow(); ok && row.Kind == RowLocal {
+		m.errMsg = "Local shell has no password to set."
+		return m, nil
+	}
 	ref, ok := m.selectedServer()
 	if !ok {
 		m.errMsg = "Select a server to set a password."
@@ -1986,11 +2110,19 @@ func (m Model) updateSecret(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.secret.Target == secretTargetServer {
 			serverID = m.secret.TargetID
 		}
+		isAI := m.secret.Target == secretTargetAI
 		m.secret = nil
 		m.mode = m.secretReturn
-		m.notice = "Password was not saved."
+		if isAI {
+			m.notice = "AI API key was not saved."
+		} else {
+			m.notice = "Password was not saved."
+		}
 		if serverID != "" {
 			return m, m.probeOneCmd(serverID, true)
+		}
+		if m.mode == ModeSettings && m.form != nil {
+			return m, m.form.focusCmd(m.form.Focus)
 		}
 		return m, nil
 	case key.Matches(msg, m.keys.PrevField):
@@ -2015,14 +2147,23 @@ func (m Model) updateSecret(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) saveSecret() (tea.Model, tea.Cmd) {
+	isAI := m.secret.Target == secretTargetAI
 	first := m.secret.First.Value()
 	second := m.secret.Second.Value()
 	if first == "" {
-		m.secret.Err = "Password cannot be empty."
+		if isAI {
+			m.secret.Err = "API key cannot be empty."
+		} else {
+			m.secret.Err = "Password cannot be empty."
+		}
 		return m, nil
 	}
 	if first != second {
-		m.secret.Err = "Passwords do not match."
+		if isAI {
+			m.secret.Err = "API keys do not match."
+		} else {
+			m.secret.Err = "Passwords do not match."
+		}
 		return m, nil
 	}
 	if m.store == nil {
@@ -2035,12 +2176,21 @@ func (m Model) saveSecret() (tea.Model, tea.Cmd) {
 	}
 	target := m.secret.Target
 	targetID := m.secret.TargetID
+	ref := m.secret.Ref
 	m.secret = nil
 	m.mode = m.secretReturn
-	m.notice = "Password saved securely in the OS keychain."
+	if isAI {
+		m.notice = fmt.Sprintf("AI API key saved securely in the OS keychain (%s).", ref)
+		m.refreshAIStatus()
+	} else {
+		m.notice = "Password saved securely in the OS keychain."
+	}
 	m.errMsg = ""
 	if target == secretTargetServer {
 		return m, m.probeOneCmd(targetID, true)
+	}
+	if m.mode == ModeSettings && m.form != nil {
+		return m, m.form.focusCmd(m.form.Focus)
 	}
 	m.clampCredentialCursor()
 	return m, nil
@@ -2052,7 +2202,7 @@ func (m Model) updateHelp(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		msg.String() == "enter",
 		key.Matches(msg, m.keys.Help),
 		key.Matches(msg, m.keys.Quit):
-		m.mode = ModeBrowse
+		return m.closeHelp()
 	case key.Matches(msg, m.keys.Up):
 		m.helpOffset = max(0, m.helpOffset-1)
 	case key.Matches(msg, m.keys.Down):
@@ -2081,6 +2231,7 @@ func (m Model) reload() (tea.Model, tea.Cmd) {
 	m.sshErr = m.builder.Err
 	m.sessions = session.Discover(cfg.Settings.TmuxBinary, m.cfgPath, cfg.Settings.SessionSocket)
 	m.sessionMode = resolveSessionMode(cfg.Settings.SessionMode, m.sessions)
+	m.refreshAIStatus()
 	m.sessionList = nil
 	m.sessionCursor = 0
 	m.ensurePath()

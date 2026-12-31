@@ -9,6 +9,7 @@ import (
 
 	"ssherif/internal/config"
 	"ssherif/internal/probe"
+	"ssherif/internal/session"
 )
 
 const probeFreshness = 60 * time.Second
@@ -56,8 +57,13 @@ func (m *Model) rebuildRows() {
 	m.refreshTags()
 
 	selectedID := ""
-	if row, ok := m.selectedRow(); ok && row.Kind == RowServer {
-		selectedID = row.ServerID
+	selectedLocal := false
+	if row, ok := m.selectedRow(); ok {
+		if row.Kind == RowServer {
+			selectedID = row.ServerID
+		} else if row.Kind == RowLocal {
+			selectedLocal = true
+		}
 	}
 
 	if m.isFiltering() {
@@ -67,7 +73,14 @@ func (m *Model) rebuildRows() {
 	}
 	m.clampCursor()
 
-	if selectedID != "" {
+	if selectedLocal {
+		for i, row := range m.rows {
+			if row.Kind == RowLocal {
+				m.cursor = i
+				break
+			}
+		}
+	} else if selectedID != "" {
 		for i, row := range m.rows {
 			if row.Kind == RowServer && row.ServerID == selectedID {
 				m.cursor = i
@@ -96,6 +109,11 @@ func (m Model) hierarchicalRows() []Row {
 				Label:    s.DisplayName,
 			})
 		}
+		rows = append(rows, Row{
+			Kind:     RowLocal,
+			ServerID: session.LocalServerID,
+			Label:    session.LocalDisplayName,
+		})
 		return rows
 	}
 	for _, g := range sortedGroups(group.Subgroups) {
@@ -171,7 +189,31 @@ func (m Model) filteredRows() []Row {
 			Breadcrumb: ref.BreadcrumbString(),
 		})
 	}
+	if len(m.selected) == 0 && localMatchesQuery(m.query) {
+		rows = append(rows, Row{
+			Kind:       RowLocal,
+			ServerID:   session.LocalServerID,
+			Label:      session.LocalDisplayName,
+			Breadcrumb: "local machine",
+		})
+	}
 	return rows
+}
+
+func localMatchesQuery(raw string) bool {
+	query := strings.ToLower(strings.TrimSpace(raw))
+	if query == "" {
+		return true
+	}
+	if strings.HasPrefix(query, "#") {
+		return false
+	}
+	for _, field := range []string{"local shell", "local machine", "localhost", "local", "shell"} {
+		if strings.Contains(field, query) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m Model) matchesQuery(ref config.ServerRef) bool {

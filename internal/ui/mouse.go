@@ -66,6 +66,8 @@ func (m Model) updateMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 		return m.mouseSessionChoiceClick(msg.X, msg.Y)
 	case ModeConfirmQuit:
 		return m.mouseConfirmQuitClick(msg.X, msg.Y)
+	case ModeKeys:
+		return m, nil
 	}
 	return m, nil
 }
@@ -101,6 +103,13 @@ func (m Model) updateMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 		m.mouseMoveQuitCursor(msg.Button)
 	case ModeHelp:
 		m.mouseScrollHelp(msg.Button)
+	case ModeKeys:
+		switch msg.Button {
+		case tea.MouseWheelUp:
+			m.keysOffset = max(0, m.keysOffset-3)
+		case tea.MouseWheelDown:
+			m.keysOffset = min(m.keysMaxOffset(), m.keysOffset+3)
+		}
 	}
 	return m, nil
 }
@@ -286,7 +295,7 @@ func (m Model) mouseFormClickFor(f *Form, y int) (tea.Model, tea.Cmd) {
 	avail := m.pageBodyHeight(true)
 	start := windowStart(f.focusRowIndex(rows), len(rows), avail)
 	pos, ok := rowAtY(y, m.pageHeaderTop(), avail, start, len(rows))
-	if !ok || rows[pos].Separator || !f.fieldFocusable(rows[pos].Field) {
+	if !ok || rows[pos].Separator || rows[pos].Note != "" || !f.fieldFocusable(rows[pos].Field) {
 		return m, nil
 	}
 	return m, f.setFocus(rows[pos].Field)
@@ -397,7 +406,8 @@ func (m Model) confirmDialogLines() []string {
 	lines = append(lines, m.confirmBodyLines()...)
 	lines = append(lines, "")
 	lines = append(lines, m.modalOptionLines(m.confirmOptions(), m.confirmCursor, inner)...)
-	lines = append(lines, "", m.styles.Faint.Render(m.truncate("↑↓/jk move   enter select   esc cancel", inner)))
+	keysKey := m.keys.Keys.Help().Key
+	lines = append(lines, "", m.styles.Faint.Render(m.truncate("↑↓/jk move   enter select   esc cancel   "+keysKey+" keys", inner)))
 	return lines
 }
 
@@ -659,7 +669,10 @@ func (m Model) confirmQuitGeometry() (quitGeometry, bool) {
 	if m.quitSessionNames() != "" {
 		names = 1
 	}
-	// title + intro + optional names + blank
+	if m.hasAISession() {
+		names++
+	}
+	// title + intro + optional names/ai warning + blank
 	optionsStart := 3 + names
 
 	return quitGeometry{

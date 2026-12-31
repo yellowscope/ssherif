@@ -84,7 +84,8 @@ func TestTypeToSearchInputRules(t *testing.T) {
 		{"slash opens empty search", press("/"), ModeSearch, ""},
 		{"ctrl+w opens empty search", press("ctrl+w"), ModeSearch, ""},
 		{"ctrl+a still adds server", press("ctrl+a"), ModeServerForm, ""},
-		{"f1 still opens help", tea.KeyPressMsg{Code: tea.KeyF1}, ModeHelp, ""},
+		{"f1 opens keys", tea.KeyPressMsg{Code: tea.KeyF1}, ModeKeys, ""},
+		{"f2 opens manual", tea.KeyPressMsg{Code: tea.KeyF2}, ModeHelp, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -143,12 +144,14 @@ func TestCtrlStyleActionShortcuts(t *testing.T) {
 		{"add group", press("ctrl+g"), ModeGroupForm},
 		{"delete", press("ctrl+d"), ModeConfirmDelete},
 		{"settings", press("ctrl+s"), ModeSettings},
-		{"help", tea.KeyPressMsg{Code: tea.KeyF1}, ModeHelp},
+		{"keys", tea.KeyPressMsg{Code: tea.KeyF1}, ModeKeys},
+		{"manual", tea.KeyPressMsg{Code: tea.KeyF2}, ModeHelp},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := testModel(t)
 			m.width, m.height = 80, 24
+			m.selectGroup("prod")
 			updated, _ := m.Update(tc.msg)
 			got := updated.(Model)
 			if got.mode != tc.mode {

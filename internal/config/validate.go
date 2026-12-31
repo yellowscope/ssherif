@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"unicode"
 )
@@ -52,6 +53,26 @@ func (c *Config) Normalize() (bool, error) {
 	}
 	if trimmed := strings.TrimSpace(c.Settings.TmuxBinary); trimmed != c.Settings.TmuxBinary {
 		c.Settings.TmuxBinary = trimmed
+		changed = true
+	}
+	if trimmed := strings.TrimSpace(c.Settings.AIBaseURL); trimmed != c.Settings.AIBaseURL {
+		c.Settings.AIBaseURL = trimmed
+		changed = true
+	}
+	if trimmed := strings.TrimRight(strings.TrimSpace(c.Settings.AIBaseURL), "/"); trimmed != c.Settings.AIBaseURL {
+		c.Settings.AIBaseURL = trimmed
+		changed = true
+	}
+	if trimmed := strings.TrimSpace(c.Settings.AIModel); trimmed != c.Settings.AIModel {
+		c.Settings.AIModel = trimmed
+		changed = true
+	}
+	aiKeyRef := strings.TrimSpace(c.Settings.AIKeyRef)
+	if aiKeyRef == "" {
+		aiKeyRef = DefaultAIKeyRef
+	}
+	if aiKeyRef != c.Settings.AIKeyRef {
+		c.Settings.AIKeyRef = aiKeyRef
 		changed = true
 	}
 
@@ -223,6 +244,9 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("%s must be a single executable name or path", setting.name)
 		}
 	}
+	if err := validateAISettings(c.Settings); err != nil {
+		return err
+	}
 
 	creds := map[string]bool{}
 	for _, cred := range c.Credentials {
@@ -298,6 +322,39 @@ func validateServers(servers []Server, creds, used map[string]bool, where string
 		}
 	}
 	return nil
+}
+
+func validateAISettings(s Settings) error {
+	if strings.TrimSpace(s.AIKeyRef) == "" {
+		return fmt.Errorf("aiKeyRef must not be empty")
+	}
+	if invalidControl(s.AIKeyRef) {
+		return fmt.Errorf("aiKeyRef must not contain control characters")
+	}
+	if invalidControl(s.AIModel) {
+		return fmt.Errorf("aiModel must not contain control characters")
+	}
+	base := strings.TrimSpace(s.AIBaseURL)
+	model := strings.TrimSpace(s.AIModel)
+	if (base == "") != (model == "") {
+		return fmt.Errorf("aiBaseUrl and aiModel must both be set to enable AI")
+	}
+	if base != "" {
+		u, err := url.Parse(base)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("aiBaseUrl must be an http(s) URL")
+		}
+	}
+	return nil
+}
+
+func invalidControl(value string) bool {
+	for _, r := range value {
+		if r == 0 || r == '\n' || r == '\r' || r == '\t' {
+			return true
+		}
+	}
+	return false
 }
 
 // invalidExecutable rejects control characters, which cannot appear in a

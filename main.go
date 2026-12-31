@@ -108,6 +108,7 @@ Usage:
   ssherif secret set <ref> [--stdin]
   ssherif secret check <ref>
   ssherif secret delete <ref>
+  (for AI: ssherif secret set ai:api-key, or set SSHERIF_AI_API_KEY)
   ssherif config export [--config path] [file|-]
   ssherif config import [--config path] [--replace] [--settings] [file|-]
   ssherif config backup [--config path]
@@ -156,9 +157,11 @@ TUI keys:
   C                  manage saved credentials
   r / R              refresh status / reload config
   s                  live sessions (attach / kill)
-  S                  settings (SSH and tmux binaries)
+  S                  settings (SSH, tmux, AI endpoint; experimental AI warning)
+  ctrl+y             AI assistant for selected server/Local shell (single keys: A; when configured)
   ctrl+]             detach a live session (keeps it running); exit ends it
-  ?                  manual and key reference
+  F1                 all shortcuts for the current page (AI: Ctrl+T technical/summary)
+  F2                 full manual and key reference (? also works with single keys)
   q                  quit
 
 Mouse:
