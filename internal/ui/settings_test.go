@@ -22,7 +22,7 @@ func TestSettingsOpensWithSAndPrefillsBinaries(t *testing.T) {
 	m.cfg.Settings.SSHBinary = self
 	m.cfg.Settings.TmuxBinary = self
 
-	updated, _ := m.Update(press("ctrl+s"))
+	updated, _ := m.Update(press("ctrl+o"))
 	got := updated.(Model)
 	if got.mode != ModeSettings {
 		t.Fatalf("mode = %v, want settings", got.mode)

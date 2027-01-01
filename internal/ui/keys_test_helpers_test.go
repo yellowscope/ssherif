@@ -46,6 +46,17 @@ func TestFooterAlwaysShowsKeysHint(t *testing.T) {
 	}
 }
 
+func TestBrowseKeysSheetListsSettings(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 80, 24
+	m.rebuildRows()
+
+	plain := ansi.Strip(strings.Join(m.keysLines(), "\n"))
+	if !strings.Contains(plain, m.keys.Settings.Help().Key) || !strings.Contains(plain, "settings (options)") {
+		t.Fatalf("browse keys sheet missing settings shortcut:\n%s", plain)
+	}
+}
+
 func TestF1OpensContextKeysAndReturns(t *testing.T) {
 	m := testModel(t)
 	m.width, m.height = 80, 24

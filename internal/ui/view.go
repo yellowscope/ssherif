@@ -331,12 +331,22 @@ type hint struct {
 	desc string
 }
 
+const (
+	hintSep            = 3
+	manualHintMinWidth = 64
+	browseQuitMinWidth = 80
+)
+
+func hintWidth(h hint) int {
+	return lipgloss.Width(h.key) + 1 + lipgloss.Width(h.desc)
+}
+
 func (m Model) hintLine(hints []hint) string {
 	parts := make([]string, 0, len(hints))
 	for _, h := range hints {
 		parts = append(parts, m.styles.FooterKey.Render(h.key)+" "+m.styles.FooterDesc.Render(h.desc))
 	}
-	return m.truncate(strings.Join(parts, m.styles.FooterSep.Render("   ")), m.w())
+	return m.truncate(strings.Join(parts, m.styles.FooterSep.Render(strings.Repeat(" ", hintSep))), m.w())
 }
 
 // statusLine is empty when there is nothing to report, so the footer does not
@@ -371,27 +381,70 @@ func (m Model) keysHint() hint {
 	return hint{m.keys.Keys.Help().Key, desc}
 }
 
-func (m Model) keysHintReserveWidth() int {
-	h := m.keysHint()
-	return 3 + lipgloss.Width(h.key) + 1 + lipgloss.Width(h.desc)
+// manualHint is the always-visible full-manual affordance.
+func (m Model) manualHint() hint {
+	desc := "help"
+	if m.mode == ModeHelp {
+		desc = "close"
+	}
+	return hint{m.keys.Help.Help().Key, desc}
 }
 
-// fitFooterHints reserves space for the keys hint and drops lower-priority
-// hints only when the footer is too narrow.
+func (m Model) settingsHint() hint {
+	return hint{m.keys.Settings.Help().Key, "settings"}
+}
+
+// fitFooterHints pins the help affordances on the left, reserves the quit
+// hint on the right of browse pages when there is room, and fits the page's
+// own hints in between. Lower-priority hints are dropped first when narrow.
 func (m Model) fitFooterHints(hints []hint) []hint {
 	keys := m.keysHint()
-	const sep = 3
-	keyW := lipgloss.Width(keys.key) + 1 + lipgloss.Width(keys.desc)
-	if m.w() <= keyW {
+	if m.w() <= hintWidth(keys) {
 		return []hint{keys}
 	}
-	budget := m.w() - sep - keyW
-	out := make([]hint, 0, len(hints)+1)
+
+	out := make([]hint, 0, len(hints)+4)
 	used := 0
-	for _, h := range hints {
-		step := lipgloss.Width(h.key) + 1 + lipgloss.Width(h.desc)
+	add := func(h hint) bool {
+		step := hintWidth(h)
 		if len(out) > 0 {
-			step += sep
+			step += hintSep
+		}
+		if used+step > m.w() {
+			return false
+		}
+		out = append(out, h)
+		used += step
+		return true
+	}
+
+	add(keys)
+	if m.w() >= manualHintMinWidth {
+		add(m.manualHint())
+	}
+	if m.mode == ModeBrowse {
+		add(m.settingsHint())
+	}
+
+	var trailing *hint
+	if m.mode == ModeBrowse && m.w() >= browseQuitMinWidth {
+		h := hint{m.keys.Quit.Help().Key, "quit"}
+		if len(m.path) == 0 {
+			h = hint{"esc/" + h.key, h.desc}
+		}
+		if used+hintSep+hintWidth(h) <= m.w() {
+			trailing = &h
+		}
+	}
+
+	budget := m.w()
+	if trailing != nil {
+		budget -= hintSep + hintWidth(*trailing)
+	}
+	for _, h := range hints {
+		step := hintWidth(h)
+		if len(out) > 0 {
+			step += hintSep
 		}
 		if used+step > budget {
 			break
@@ -399,7 +452,10 @@ func (m Model) fitFooterHints(hints []hint) []hint {
 		out = append(out, h)
 		used += step
 	}
-	return append(out, keys)
+	if trailing != nil {
+		out = append(out, *trailing)
+	}
+	return out
 }
 
 // page renders a standard header/body/footer page with the body padded so the
@@ -678,35 +734,30 @@ func (m Model) filterChips() string {
 }
 
 func (m Model) browseHints() []hint {
-	w := m.w()
-
 	if m.mode == ModeSearch {
-		if w < 60 {
+		if m.w() < 60 {
 			return []hint{{"↑↓", "move"}, {"enter", "connect"}, {"esc", "clear"}}
 		}
 		hints := []hint{
 			{"type", "to filter"}, {"↑↓", "move"},
 			{"enter", "connect"}, {"esc", "clear"},
 		}
-		if w >= 72 {
+		if m.w() >= 72 {
 			hints = append(hints, hint{"#", "tag search"})
 		}
 		return hints
 	}
 
 	if len(m.rows) == 0 {
-		tags := m.keys.Tags.Help().Key
-		help := m.keys.Help.Help().Key
 		addServer := m.keys.AddServer.Help().Key
 		addGroup := m.keys.AddGroup.Help().Key
-		quit := m.keys.Quit.Help().Key
 		switch {
 		case m.isFiltering():
-			return []hint{{"esc", "clear"}, {tags, "tags"}, {help, "help"}}
+			return []hint{{"esc", "clear"}}
 		case len(m.path) == 0:
-			return []hint{{addServer, "new server"}, {addGroup, "new group"}, {help, "help"}, {quit, "quit"}}
+			return []hint{{addServer, "new server"}, {addGroup, "new group"}}
 		default:
-			if w < 60 {
+			if m.w() < 60 {
 				return []hint{{addServer, "add server"}, {"←", "back"}}
 			}
 			return []hint{{addServer, "add server"}, {addGroup, "subgroup"}, {"←", "back"}}
@@ -740,67 +791,31 @@ func (m Model) browseHints() []hint {
 	if m.cfg.Settings.TypeToSearchEnabled() {
 		search = hint{"type", "search"}
 	}
-	tags := hint{m.keys.Tags.Help().Key, "tags"}
 	addConnection := hint{m.keys.AddServer.Help().Key, "add connection"}
 	addGroup := hint{m.keys.AddGroup.Help().Key, "add group"}
 	importHosts := hint{m.keys.ImportHosts.Help().Key, "import"}
 	sessions := hint{m.keys.Sessions.Help().Key, "sessions"}
 	aiHint := hint{m.keys.AI.Help().Key, "AI"}
-	full := hint{m.keys.Help.Help().Key, "help"}
-	quit := hint{m.keys.Quit.Help().Key, "quit"}
-	if len(m.path) == 0 {
-		quit = hint{"esc/" + m.keys.Quit.Help().Key, "quit"}
-	}
 	back := hint{"←", "back"}
 
-	switch {
-	case w < 52:
-		return []hint{up, open, search}
-	case w < 80:
-		hints := []hint{up, open, search, tags, full}
-		if m.sessionsManaged() && openVerb == "connect" && !isLocal {
-			hints = []hint{up, open, foreground, search, full}
-		}
-		return hints
-	default:
-		// Wide legend: grow with the terminal. Add connection and add group are
-		// kept together as a pair, and quit is always reserved so there is never
-		// a dead end.
-		priority := []hint{up, open}
-		if m.sessionsManaged() && openVerb == "connect" && !isLocal {
-			priority = append(priority, foreground)
-		}
-		if m.sessionsManaged() {
-			priority = append(priority, sessions)
-			if openVerb == "connect" && m.aiReady {
-				priority = append(priority, aiHint)
-			}
-		}
-		priority = append(priority, search, addConnection, addGroup, full, tags)
-		if len(m.path) > 0 {
-			priority = append(priority, back)
-		}
-		priority = append(priority, importHosts)
-		return fitHints(max(1, w-m.keysHintReserveWidth()), priority, quit)
+	// One priority order for every width: the footer trims from the end as
+	// space runs out, so ordering stays stable when the terminal resizes.
+	priority := []hint{up, open}
+	if m.sessionsManaged() && openVerb == "connect" && !isLocal {
+		priority = append(priority, foreground)
 	}
-}
-
-// fitHints returns the longest prefix of priority that fits in width, followed
-// by quit. Widths use the same "   " separator as hintLine so the result never
-// truncates.
-func fitHints(width int, priority []hint, quit hint) []hint {
-	const sep = 3
-	used := lipgloss.Width(quit.key) + 1 + lipgloss.Width(quit.desc)
-	out := make([]hint, 0, len(priority)+1)
-	for _, h := range priority {
-		step := sep + lipgloss.Width(h.key) + 1 + lipgloss.Width(h.desc)
-		if used+step > width {
-			break
+	if m.sessionsManaged() {
+		priority = append(priority, sessions)
+		if openVerb == "connect" && m.aiReady {
+			priority = append(priority, aiHint)
 		}
-		out = append(out, h)
-		used += step
 	}
-	return append(out, quit)
+	priority = append(priority, search, addConnection, addGroup)
+	if len(m.path) > 0 {
+		priority = append(priority, back)
+	}
+	priority = append(priority, importHosts)
+	return priority
 }
 
 func (m Model) probingCount() int {

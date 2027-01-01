@@ -154,14 +154,14 @@ TUI keys:
   i                  import hosts from ~/.ssh
   e / d              edit / delete
   p                  set or rotate password in the keychain
-  C                  manage saved credentials
-  r / R              refresh status / reload config
+  c                  manage saved credentials
+  r / F5             refresh status / reload config
   s                  live sessions (attach / kill)
-  S                  settings (SSH, tmux, AI endpoint; experimental AI warning)
-  ctrl+y             AI assistant for selected server/Local shell (single keys: A; when configured)
+  o                  options/settings (SSH, tmux, AI endpoint; experimental AI warning)
+  y                  AI assistant for selected server/Local shell (when configured)
   ctrl+]             detach a live session (keeps it running); exit ends it
   F1                 all shortcuts for the current page (AI: Ctrl+T technical/summary)
-  F2                 full manual and key reference (? also works with single keys)
+  F2                 full manual and key reference
   q                  quit
 
 Mouse:

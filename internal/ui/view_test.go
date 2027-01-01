@@ -72,6 +72,55 @@ func TestRenderFillsTerminalHeight(t *testing.T) {
 	}
 }
 
+func TestRootFooterPinsHelpAndSettingsOnLeft(t *testing.T) {
+	for _, width := range []int{40, 80, 120} {
+		m := testModel(t)
+		m.width, m.height = width, 24
+		m.path = nil
+		m.rebuildRows()
+
+		lines := strings.Split(ansi.Strip(m.renderMode(ModeBrowse)), "\n")
+		got := lines[len(lines)-1]
+		keys := m.keys.Keys.Help().Key
+		help := m.keys.Help.Help().Key
+		settings := m.keys.Settings.Help().Key
+		wants := []string{keys + " keys", settings + " settings"}
+		if width >= 80 {
+			wants = []string{keys + " keys", help + " help", settings + " settings"}
+		}
+		for _, want := range wants {
+			if !strings.Contains(got, want) {
+				t.Fatalf("width %d root footer missing %q: %q", width, want, got)
+			}
+		}
+		if width >= 80 {
+			if ki, hi, si := strings.Index(got, keys+" keys"), strings.Index(got, help+" help"), strings.Index(got, settings+" settings"); !(ki < hi && hi < si) {
+				t.Fatalf("width %d help/settings not ordered on the left: %q", width, got)
+			}
+		} else if ki, si := strings.Index(got, keys+" keys"), strings.Index(got, settings+" settings"); !(ki < si) {
+			t.Fatalf("width %d settings not ordered after keys: %q", width, got)
+		}
+		if strings.Contains(got, "tags") {
+			t.Fatalf("width %d root footer should not reserve space for tags: %q", width, got)
+		}
+	}
+}
+
+func TestEmptyRootFooterKeepsSettings(t *testing.T) {
+	m := testModel(t)
+	m.width, m.height = 80, 24
+	m.cfg.Groups = nil
+	m.cfg.Servers = nil
+	m.path = nil
+	m.rebuildRows()
+
+	lines := strings.Split(ansi.Strip(m.renderMode(ModeBrowse)), "\n")
+	got := lines[len(lines)-1]
+	if !strings.Contains(got, m.keys.Settings.Help().Key+" settings") {
+		t.Fatalf("empty root footer missing settings: %q", got)
+	}
+}
+
 func TestFooterPinnedToBottom(t *testing.T) {
 	m := testModel(t)
 	m.width, m.height = 120, 40

@@ -32,6 +32,12 @@ func (m Model) contextShortcutSections(mode Mode) []shortcutSection {
 
 	switch mode {
 	case ModeBrowse:
+		browseApp := shortcutSection{"App", []hint{
+			sk(k.Keys, "show all shortcuts for this page"),
+			sk(k.Help, "full manual"),
+			sk(k.Settings, "settings (options)"),
+			sk(k.Quit, "quit / close"),
+		}}
 		sections := []shortcutSection{
 			{"Navigation", []hint{
 				sk(k.Up, "move up"), sk(k.Down, "move down"),
@@ -57,7 +63,7 @@ func (m Model) contextShortcutSections(mode Mode) []shortcutSection {
 			{"Sessions and AI", []hint{
 				sk(k.Sessions, "live sessions (attach / kill / refresh)"),
 			}},
-			app,
+			browseApp,
 			{"Mouse", []hint{
 				hk2("click", "select or open a row"), hk2("wheel", "scroll lists"),
 			}},
@@ -557,7 +563,6 @@ func (m Model) viewKeys() string {
 	if scrollable {
 		hints = []hint{{"↑↓/jk", "scroll"}, {"pgup/pgdn", "page"}}
 	}
-	hints = append(hints, hint{m.keys.Help.Help().Key, "manual"})
 	footer := m.footer(hints)
 	return m.pageSummary("Keys", "Shortcuts for "+contextLabel(mode), summary, strings.Join(lines[offset:end], "\n"), footer)
 }

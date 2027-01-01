@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
 	"ssherif/internal/config"
@@ -10,8 +12,8 @@ import (
 
 func TestCtrlStyleTypingStartsSearch(t *testing.T) {
 	plainKeys := []string{
-		"a", "g", "i", "e", "d", "p", "C", "r", "R", "s", "S", "?", "q", "f", "t",
-		"j", "k", "h", "l", "x", "c", "n", "b",
+		"a", "g", "i", "e", "d", "p", "c", "r", "s", "o", "y", "?", "q", "f", "t",
+		"j", "k", "h", "l", "x", "n", "b",
 	}
 	for _, raw := range plainKeys {
 		t.Run(raw, func(t *testing.T) {
@@ -31,7 +33,7 @@ func TestCtrlStyleTypingStartsSearch(t *testing.T) {
 
 func TestCtrlStyleTypeToSearchDisabledIgnoresPlainActionLetters(t *testing.T) {
 	plainKeys := []string{
-		"t", "a", "g", "i", "e", "d", "p", "C", "r", "R", "s", "S", "?", "q", "f",
+		"t", "a", "g", "i", "e", "d", "p", "c", "r", "s", "o", "y", "?", "q", "f",
 	}
 	for _, raw := range plainKeys {
 		t.Run(raw, func(t *testing.T) {
@@ -132,6 +134,51 @@ func TestTypeToSearchCanBeDisabledAndIgnoresSingleStyle(t *testing.T) {
 	}
 }
 
+func TestActionKeyMapIsLowercaseAndConflictFree(t *testing.T) {
+	for _, style := range []string{config.KeyStyleCtrl, config.KeyStyleSingle} {
+		m := testModel(t)
+		m.cfg.Settings.KeyStyle = style
+		km := KeyMapForStyle(style)
+		bindings := map[string]key.Binding{
+			"foreground": km.ForegroundOpen, "search": km.Search, "tags": km.Tags,
+			"add server": km.AddServer, "add group": km.AddGroup, "import": km.ImportHosts,
+			"edit": km.Edit, "delete": km.Delete, "password": km.Password, "credentials": km.Credentials,
+			"refresh": km.Refresh, "reload": km.Reload, "sessions": km.Sessions, "settings": km.Settings,
+			"AI": km.AI, "keys": km.Keys, "help": km.Help, "quit": km.Quit,
+			"new": km.New, "kill": km.Kill, "clear": km.Clear, "save": km.Save, "cancel": km.Cancel,
+		}
+		for name, b := range bindings {
+			keys := b.Keys()
+			if len(keys) == 0 {
+				t.Fatalf("%s %s has no keys", style, name)
+			}
+			for _, k := range keys {
+				if strings.ToLower(k) != k {
+					t.Fatalf("%s %s key %q must be lowercase", style, name, k)
+				}
+				if k == "?" {
+					t.Fatalf("%s %s still has ? alias", style, name)
+				}
+			}
+		}
+	}
+	if got := KeyMapForStyle(config.KeyStyleCtrl).Settings.Keys(); len(got) != 1 || got[0] != "ctrl+o" {
+		t.Fatalf("ctrl settings key = %#v, want ctrl+o", got)
+	}
+	if got := KeyMapForStyle(config.KeyStyleCtrl).Sessions.Keys(); len(got) != 1 || got[0] != "ctrl+l" {
+		t.Fatalf("ctrl sessions key = %#v, want ctrl+l", got)
+	}
+	if got := KeyMapForStyle(config.KeyStyleSingle).Settings.Keys(); len(got) != 1 || got[0] != "o" {
+		t.Fatalf("single settings key = %#v, want o", got)
+	}
+	if got := KeyMapForStyle(config.KeyStyleSingle).Sessions.Keys(); len(got) != 1 || got[0] != "s" {
+		t.Fatalf("single sessions key = %#v, want s", got)
+	}
+	if got := KeyMapForStyle(config.KeyStyleSingle).Reload.Keys(); len(got) != 1 || got[0] != "f5" {
+		t.Fatalf("single reload key = %#v, want f5", got)
+	}
+}
+
 func TestCtrlStyleActionShortcuts(t *testing.T) {
 	cases := []struct {
 		name string
@@ -143,7 +190,7 @@ func TestCtrlStyleActionShortcuts(t *testing.T) {
 		{"add server", press("ctrl+a"), ModeServerForm},
 		{"add group", press("ctrl+g"), ModeGroupForm},
 		{"delete", press("ctrl+d"), ModeConfirmDelete},
-		{"settings", press("ctrl+s"), ModeSettings},
+		{"settings", press("ctrl+o"), ModeSettings},
 		{"keys", tea.KeyPressMsg{Code: tea.KeyF1}, ModeKeys},
 		{"manual", tea.KeyPressMsg{Code: tea.KeyF2}, ModeHelp},
 	}
@@ -198,10 +245,10 @@ func TestSingleKeyStylePreservesLetterShortcuts(t *testing.T) {
 	m.width, m.height = 80, 24
 	m.cfg.Settings.KeyStyle = config.KeyStyleSingle
 	m.keys = KeyMapForStyle(config.KeyStyleSingle)
-	updated, _ = m.Update(press("?"))
+	updated, _ = m.Update(press("o"))
 	m = updated.(Model)
-	if m.mode != ModeHelp {
-		t.Fatalf("single-key ?: mode = %v, want help", m.mode)
+	if m.mode != ModeSettings {
+		t.Fatalf("single-key o: mode = %v, want settings", m.mode)
 	}
 }
 

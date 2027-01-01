@@ -188,41 +188,42 @@ the first printable character opens search pre-filled with that character, and
 arrows/`PgUp`/`PgDn` move the cursor. `Ctrl+W` or `/` opens an empty search.
 
 To use the older single-letter shortcuts, choose **Single keys** under **Key
-style** in Settings or set `settings.keyStyle` to `"single"` in the config; in
-that mode letters remain actions and `j`/`k`/`h`/`l` still navigate. Typing to
-search is controlled separately by **Type to search** / `settings.typeToSearch`
-(`"auto"` enables it for Ctrl shortcuts and disables it for Single keys;
-`"on"` and `"off"` override that).
+style** in Settings (`Ctrl+O`) or set `settings.keyStyle` to `"single"` in the
+config; in that mode letters remain actions and `j`/`k`/`h`/`l` still navigate.
+Action letters are always lowercase; no action depends on Shift or Caps Lock.
+Typing to search is controlled separately by **Type to search** /
+`settings.typeToSearch` (`"auto"` enables it for Ctrl shortcuts and disables it
+for Single keys; `"on"` and `"off"` override that).
 
-| Key | Action |
-| --- | --- |
-| `↑` / `k`, `↓` / `j` | Move (`k`/`j` only when type-to-search is off or Single keys) |
-| `PgUp` / `PgDn` | Move one page |
-| `Enter` | Open group or connect |
-| `Ctrl+F` | Connect with foreground ssh, bypassing tmux |
-| `→` / `l` | Open group (servers need `Enter`) |
-| `←` / `h` / `Backspace` | Go up (`h` is navigation only when type-to-search is off or Single keys) |
-| Type / `Ctrl+W` / `/` | Search all servers; typing in browse starts with that text |
-| `Ctrl+T` | Filter by tags |
-| `Ctrl+A` / `Ctrl+G` | Add server / group |
-| `Ctrl+U` | Import hosts from `~/.ssh` |
-| `Ctrl+E` / `Ctrl+D` | Edit / delete |
-| `Ctrl+P` | Set or rotate a password in the keychain |
-| `Ctrl+K` | Manage saved credentials |
-| `Ctrl+R` / `Ctrl+L` | Refresh status / reload config |
-| `Ctrl+O` | Live sessions: attach, kill, refresh |
-| `Ctrl+Y` | AI assistant for the selected server (single-key style: `A`; shown once configured) |
-| `Ctrl+S` | Settings: key style, session mode, AI endpoint/audit, and SSH/tmux executables |
-| `Ctrl+]` | Detach a live session (keeps it running) |
-| `F1` | All shortcuts available on the current page |
-| `F2` | Full manual and key reference |
-| `Ctrl+Q` / `Ctrl+C` | Quit |
-| Mouse click / wheel | Select or open a row / scroll lists |
+| Action | Ctrl style | Single key |
+| --- | --- | --- |
+| Move | `↑`/`↓` (`k`/`j` when not typing) | `↑`/`↓` / `k` `j` |
+| Move one page | `PgUp` / `PgDn` | `PgUp` / `PgDn` |
+| Open group or connect | `Enter` (`→` opens groups; servers need `Enter`) | `Enter` / `→` / `l` for groups |
+| Go up | `←` / `Esc` | `←` / `h` / `Backspace` / `Esc` |
+| Search all servers | Type / `Ctrl+W` / `/` | `/` |
+| Filter by tags | `Ctrl+T` | `t` |
+| Foreground ssh (bypass tmux) | `Ctrl+F` | `f` |
+| Add server / group | `Ctrl+A` / `Ctrl+G` | `a` / `g` |
+| Import hosts from `~/.ssh` | `Ctrl+U` (`Ctrl+I` is Tab) | `i` |
+| Edit / delete | `Ctrl+E` / `Ctrl+D` | `e` / `d` |
+| Set or rotate password | `Ctrl+P` | `p` |
+| Manage saved credentials | `Ctrl+K` | `c` |
+| Refresh status / reload config | `Ctrl+R` / `F5` | `r` / `F5` |
+| Live sessions (attach / kill / refresh) | `Ctrl+L` | `s` |
+| Options (Settings) | `Ctrl+O` | `o` |
+| AI assistant (shown once configured) | `Ctrl+Y` | `y` |
+| Save the current form | `Ctrl+S` | `Ctrl+S` |
+| Detach a live session (keeps it running) | `Ctrl+]` | `Ctrl+]` |
+| All shortcuts for the current page | `F1` | `F1` |
+| Full manual and key reference | `F2` | `F2` |
+| Quit | `Ctrl+Q` / `Ctrl+C` | `q` / `Ctrl+C` |
+| Select / open / scroll | Mouse click / wheel | Mouse click / wheel |
 
-The footer always reserves space for `F1 keys`, even on narrow terminals.
+The footer pins the help keys (`F1 keys`, `F2 help`) on the left on every
+page, and keeps `Ctrl+O settings` visible on browse pages including the root.
 Other hints are trimmed as needed; press `F1` from any screen or dialog to see
-every shortcut for that current page, and `F2` for the full manual. In
-single-key style, `?` also opens the manual.
+every shortcut for that current page, and `F2` for the full manual.
 
 Dialogs use `↑`/`↓` (or `j`/`k`) and `Enter`, with `Esc` to cancel. Hold `Shift`
 while dragging to use your terminal's native text selection.
@@ -306,7 +307,7 @@ brings several benefits:
 - Long-running jobs, logs, and shells keep running when you detach or leave
   SSHerif, so a dropped terminal does not kill your work.
 - Switch between several servers without disconnecting or signing in again.
-- Detach with `Ctrl+]` and reattach later from the Sessions screen (`s`).
+- Detach with `Ctrl+]` and reattach later from the Sessions screen (`Ctrl+L`).
 - Survive an accidental terminal close or TUI crash and pick up where you left
   off.
 - Sessions use a dedicated tmux server, so your own tmux sessions stay untouched.
@@ -332,13 +333,13 @@ alone).
 - Connecting runs SSH inside a tmux session and attaches the TUI to it.
 - `Ctrl+]` detaches and returns to SSHerif while the connection keeps running.
 - Type `exit` or `Ctrl+D` in the remote shell to end the connection.
-- Press `Ctrl+O` to attach to, kill (`Ctrl+X`), or refresh (`Ctrl+R`) live
+- Press `Ctrl+L` to attach to, kill (`Ctrl+X`), or refresh (`Ctrl+R`) live
   sessions. In the session picker, `Ctrl+N` starts a new session.
 - Connecting to a server that already has sessions opens a picker: choose an
   existing session or **New session** (default is the newest live session).
 - Quitting asks whether to keep sessions running or kill them.
 
-Set `settings.sessionMode` in the Settings screen (`Ctrl+S`) or config: `auto` uses
+Set `settings.sessionMode` in the Settings screen (`Ctrl+O`) or config: `auto` uses
 tmux when available, `tmux` requires it, and `single` always uses foreground
 ssh. Windows has no tmux, so `auto` behaves like `single` there.
 
@@ -362,11 +363,11 @@ dedicated AI tmux session. AI shortcuts and hints only appear once tmux, the
 endpoint/model, and an API key are set up; Settings remains available so you
 can configure them.
 
-- Press `Ctrl+Y` (or `A` in single-key style) on a server in Browse, on the
+- Press `Ctrl+Y` (or `y` in single-key style) on a server in Browse, on the
   built-in **Local shell** row, or on a live session in the Sessions screen, to
   open the AI overlay.
 - Configure `aiBaseUrl`, `aiModel`, `aiKeyRef`, `aiAuditLog`, and
-  `aiAutoApproveReadOnly` in Settings (`Ctrl+S`). The default key reference is
+  `aiAutoApproveReadOnly` in Settings (`Ctrl+O`). The default key reference is
   `ai:api-key`. Focus **AI key ref** and press `Enter` to set or replace the
   API key in the OS keychain (masked prompt with confirmation); the key never
   goes into `config.json`. You can also run `ssherif secret set ai:api-key`, or
@@ -436,7 +437,7 @@ or proxies yet, so use real hostnames for accurate status. Press `Ctrl+R` to ref
 
 ## Settings
 
-Press `Ctrl+S` to change the key style, type to search, session mode, AI
+Press `Ctrl+O` to change the key style, type to search, session mode, AI
 endpoint, key reference, AI audit log, auto-approval, and the `ssh`/`tmux`
 executables. Blank values look up the command in `PATH`; a path or
 `~/`/`$VAR` value is used directly. Values apply immediately and are saved to
